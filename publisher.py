@@ -109,10 +109,10 @@ def digest(receipt):
                                      separators=(",", ":")).encode()).hexdigest()
 
 
-def other_specs(tree, selected_path):
+def normative_entries(tree):
     require(tree["truncated"] is False, "Incomplete normative tree inventory")
     return {entry["path"]: (entry["mode"], entry["sha"]) for entry in tree["tree"]
-            if re.fullmatch(r"specs/[^/]+/spec\.md", entry["path"]) and entry["path"] != selected_path}
+            if re.fullmatch(r"specs/[^/]+/spec\.md", entry["path"]) or entry["path"] == ".specify/memory/constitution.md"}
 
 
 def publish(token):
@@ -141,10 +141,15 @@ def publish(token):
             require(batch["spec_path"] == spec_path, "Unexpected normative path")
             review = read(f"/pulls/{int(batch['spec_pr'])}/reviews/{int(batch['review_id'])}")
             normative = {spec_path: spec_blob, ".specify/memory/constitution.md": CONSTITUTION_BLOB}
-            same_files = all(read("/contents/" + path + "?ref=" + ref)["sha"] == blob
-                             for path, blob in normative.items() for ref in {revision, pr["head"]["sha"]})
-            base_specs, head_specs = (other_specs(read("/git/trees/" + pr[side]["sha"] + "?recursive=1"),
-                                                 spec_path) for side in ("base", "head"))
+            trees = {ref: normative_entries(read("/git/trees/" + ref + "?recursive=1"))
+                     for ref in {revision, pr["head"]["sha"], pr["base"]["sha"]}}
+            same_files = all(trees[ref].get(path) == ("100644", blob)
+                             for path, blob in normative.items() for ref in (revision, pr["head"]["sha"]))
+            base_specs = trees[pr["base"]["sha"]].copy()
+            head_specs = trees[pr["head"]["sha"]].copy()
+            for path in normative:
+                base_specs.pop(path, None)
+                head_specs.pop(path, None)
             results = verdicts(pr, batch, review, same_files and base_specs == head_specs, run_url)
         except (KeyError, TypeError, ValueError) as error:
             reason = f"Evidence validation failed ({type(error).__name__}). Inspect the protected review batch."

@@ -1,5 +1,5 @@
 import unittest
-from publisher import REPO, ROLES, SPECIFICATIONS, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, other_specs, verdicts
+from publisher import REPO, ROLES, SPECIFICATIONS, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, normative_entries, verdicts
 
 
 class PublisherTests(unittest.TestCase):
@@ -76,10 +76,17 @@ class PublisherTests(unittest.TestCase):
         path, blob = SPECIFICATIONS["001"]
         entry = {"path": path, "mode":"100644", "sha":blob}
         def inventory(*entries):
-            return other_specs({"tree":list(entries), "truncated":False}, selected)
+            result = normative_entries({"tree":list(entries), "truncated":False})
+            result.pop(selected, None)
+            return result
         before = inventory(entry)
         self.assertEqual(before, inventory(entry, {**entry,"path":selected}))
         for after in [inventory(), inventory({**entry,"sha":"changed"}), inventory({**entry,"path":"specs/renamed/spec.md"})]:
             self.assertEqual("failure", self.result(before == after)[0]["conclusion"])
         with self.assertRaises(ValueError):
-            other_specs({"tree":[], "truncated":True}, selected)
+            normative_entries({"tree":[], "truncated":True})
+
+    def test_normative_paths_use_literal_git_mode_and_blob(self):
+        for path, blob in (SPECIFICATIONS["002"], (".specify/memory/constitution.md", CONSTITUTION_BLOB)):
+            inventory = normative_entries({"truncated":False, "tree":[{"path":path,"sha":blob,"mode":"120000"}]})
+            self.assertNotEqual(inventory[path], ("100644", blob))
