@@ -1,0 +1,150 @@
+"""OpenNV's trusted, revision-bound GitHub check publisher."""
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import tempfile
+import time
+import urllib.request
+
+REPO = "Open-NV/routing-observability"
+ROOT = "/repos/" + REPO
+CONTROL = "opennv-publisher-control"
+OWNER_ID = 42218163
+SPEC_PATH = "specs/001-observation-foundation/spec.md"
+SPEC_BLOB = "1faa0174c356076af43590e6024c5b8473fdaac6"
+CONSTITUTION_BLOB = "c41fbecc1ed2a1ee0ec52d22c7892c19d80b82d6"
+ROLES = ("open-source-hygiene", "security", "technical")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def api(path, token, data=None):
+    request = urllib.request.Request("https://api.github.com" + path,
+        data=None if data is None else json.dumps(data).encode(),
+        headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+                 "Content-Type": "application/json", "User-Agent": "OpenNV-review-publisher"})
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.load(response)
+
+
+def b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=")
+
+
+def installation_token():
+    now = int(time.time())
+    app_id = int(os.environ["PUBLISHER_APP_ID"])
+    header = b64(b'{"alg":"RS256","typ":"JWT"}')
+    claims = {"iat": now - 60, "exp": now + 480, "iss": str(app_id)}
+    payload = header + b"." + b64(json.dumps(claims).encode())
+    with tempfile.NamedTemporaryFile() as key:
+        key.write(os.environ.pop("PUBLISHER_PEM").encode())
+        key.flush()
+        sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key.name],
+                             input=payload, capture_output=True, check=True).stdout
+    jwt = (payload + b"." + b64(sig)).decode()
+    install = api(ROOT + "/installation", jwt)
+    require(install["app_id"] == app_id and install["account"]["login"] == "Open-NV"
+            and install["repository_selection"] == "selected", "Unexpected installation")
+    token = api(f"/app/installations/{install['id']}/access_tokens", jwt, {
+        "repositories": ["routing-observability"],
+        "permissions": {"contents": "read", "pull_requests": "read", "checks": "write"}})["token"]
+    return token
+
+
+def check(name, passed, evidence, url):
+    return {"name": name, "status": "completed", "conclusion": "success" if passed else "failure",
+            "details_url": url, "output": {"title": name, "summary": evidence}}
+
+
+def approved(review, revision, number):
+    return (review.get("user", {}).get("id") == OWNER_ID
+            and review.get("state") in ("APPROVED", "COMMENTED")
+            and review.get("commit_id") == revision
+            and review.get("body", "").strip() ==
+                f"I approve Spec {number} and the project constitution at {revision}.")
+
+
+def verdicts(pr, batch, review, same_files, run_url):
+    base, head = pr["base"]["sha"], pr["head"]["sha"]
+    require(pr["state"] == "open" and pr["base"]["ref"] == "main"
+            and pr["base"]["repo"]["full_name"] == REPO, "Wrong PR target")
+    context = {"repository": REPO, "pr": pr["number"], "base": base, "head": head}
+    require(all(batch.get(k) == v for k, v in context.items()), "Stale review batch")
+    ok = approved(review, batch["approved_commit"], batch["spec_number"]) and same_files
+    results = [check("spec-approval", ok, "Spec-owner identity, decision, revision and normative blob comparison: "
+                     + ("passed." if ok else "failed."), review["html_url"])]
+    records = batch["reviews"]
+    sessions = [r["session"] for r in records]
+    require(len(records) == 3 and len(set(sessions)) == 3, "Require three independent sessions")
+    for role in ROLES:
+        matches = [r for r in records if r["receipt"]["role"] == role]
+        require(len(matches) == 1, "Missing or duplicate role: " + role)
+        item = matches[0]
+        receipt = item["receipt"]
+        require(all(receipt.get(k) == v for k, v in context.items()), "Stale agent receipt")
+        require(receipt.get("spec_blob") == SPEC_BLOB and receipt.get("constitution_blob") == CONSTITUTION_BLOB,
+                "Verdict concerns a different normative revision")
+        require(receipt["verdict"] in ("pass", "changes-requested") and
+                isinstance(receipt["evidence"], str) and receipt["evidence"].strip(), "Invalid verdict")
+        require(digest(receipt) == item["digest"], "Corrupt receipt")
+        results.append(check("review/" + role, receipt["verdict"] == "pass",
+            receipt["evidence"] + f"\n\nSession `{item['session']}` · receipt SHA-256 `{item['digest']}`"
+            + f"\n\nBase `{base}` · head `{head}`", run_url))
+    return results
+
+
+def digest(receipt):
+    return hashlib.sha256(json.dumps(receipt, ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+def publish(token):
+    read = lambda path: api(ROOT + path, token)
+    require(read("/git/ref/heads/" + CONTROL)["object"]["sha"] == os.environ["GITHUB_SHA"],
+            "Superseded publisher revision")
+    run_url = f"https://github.com/{REPO}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    qualification = os.environ.get("QUALIFICATION_PR", "")
+    if qualification:
+        pr = read(f"/pulls/{int(qualification)}")
+        require(pr["state"] == "open" and pr["base"]["ref"] == "publisher-qualification-base"
+                and pr["head"]["ref"] == "publisher-qualification-input"
+                and pr["head"]["repo"]["full_name"] == REPO, "Wrong qualification target")
+        fixture = read("/contents/publisher-qualification.txt?ref=" + pr["head"]["sha"])
+        passed = base64.b64decode(fixture["content"]) == b"expected pass\n"
+        results = [check("publisher/qualification", passed, "Disposable publisher fixture.", run_url)]
+    else:
+        batch = json.loads(os.environ["REVIEW_BATCH"])
+        pr = read(f"/pulls/{int(batch['pr'])}")
+        require(pr["state"] == "open" and pr["base"]["ref"] == "main", "Unexpected production target")
+        try:
+            revision, number = batch["approved_commit"], batch["spec_number"]
+            require(re.fullmatch("[0-9a-f]{40}", revision) and number == "001"
+                    and batch["spec_path"] == SPEC_PATH, "Unqualified spec or normative manifest")
+            review = read(f"/pulls/{int(batch['spec_pr'])}/reviews/{int(batch['review_id'])}")
+            normative = {SPEC_PATH: SPEC_BLOB, ".specify/memory/constitution.md": CONSTITUTION_BLOB}
+            same_files = all(read("/contents/" + path + "?ref=" + ref)["sha"] == blob
+                             for path, blob in normative.items() for ref in {revision, pr["head"]["sha"]})
+            results = verdicts(pr, batch, review, same_files, run_url)
+        except (KeyError, TypeError, ValueError) as error:
+            reason = f"Evidence validation failed ({type(error).__name__}). Inspect the protected review batch."
+            results = [check(name, False, reason, run_url)
+                       for name in ("spec-approval", *("review/" + role for role in ROLES))]
+    current = read(f"/pulls/{pr['number']}")
+    require(current["state"] == "open" and
+            all(current[k]["sha"] == pr[k]["sha"] for k in ("head", "base")), "PR moved during verification")
+    for result in results:
+        posted = api(ROOT + "/check-runs", token, {**result, "head_sha": pr["head"]["sha"]})
+        require(posted["app"]["id"] == int(os.environ["PUBLISHER_APP_ID"]), "Unexpected check source")
+        print(result["name"], result["conclusion"], posted["html_url"])
+    require(all(r["conclusion"] == "success" for r in results), "At least one check failed")
+
+
+if __name__ == "__main__":
+    publish(installation_token())

@@ -1,0 +1,61 @@
+import unittest
+from publisher import REPO, ROLES, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, verdicts
+
+
+class PublisherTests(unittest.TestCase):
+    def setUp(self):
+        self.pr = {"number": 3, "state": "open", "base": {"sha": "base", "ref": "main", "repo": {"full_name": REPO}},
+                   "head": {"sha": "head"}}
+        self.batch = {"repository": REPO, "base": "base", "head": "head", "pr": 3,
+                      "approved_commit": "head", "spec_number": "001", "reviews": []}
+        self.review = {"commit_id": "head", "user": {"id": 42218163}, "state": "COMMENTED",
+                       "body": "I approve Spec 001 and the project constitution at head.", "html_url": "url"}
+        for role in ROLES:
+            receipt = {k: self.batch[k] for k in ("pr", "repository", "base", "head")}
+            receipt.update(spec_blob=SPEC_BLOB, constitution_blob=CONSTITUTION_BLOB, role=role, evidence="checked", verdict="pass")
+            self.batch["reviews"].append({"session": role, "receipt": receipt, "digest": digest(receipt)})
+
+    def result(self, same=True):
+        return verdicts(self.pr, self.batch, self.review, same, "url")
+
+    def test_valid(self):
+        self.assertEqual(["success"] * 4, [r["conclusion"] for r in self.result()])
+
+    def test_stale(self):
+        self.pr["head"]["sha"] = "next"
+        with self.assertRaises(ValueError):
+            self.result()
+
+    def test_missing_role(self):
+        self.batch["reviews"].pop()
+        with self.assertRaises(ValueError):
+            self.result()
+
+    def test_one_reviewer_twice(self):
+        self.batch["reviews"][0]["session"] = "security"
+        with self.assertRaises(ValueError):
+            self.result()
+
+    def test_spoofed_approval(self):
+        self.review["user"]["id"] = 1
+        self.assertEqual("failure", self.result()[0]["conclusion"])
+
+    def test_dismissed_or_changed_spec(self):
+        self.assertEqual("failure", self.result(False)[0]["conclusion"])
+        self.review["state"] = "DISMISSED"
+        self.assertFalse(approved(self.review, "head", "001"))
+
+    def test_rejected_or_corrupt_receipt(self):
+        item = self.batch["reviews"][0]
+        item["receipt"]["verdict"] = "changes-requested"
+        with self.assertRaises(ValueError):
+            self.result()
+        item["digest"] = digest(item["receipt"])
+        self.assertEqual("failure", self.result()[1]["conclusion"])
+
+    def test_receipt_for_another_normative_revision(self):
+        item = self.batch["reviews"][1]
+        item["receipt"]["spec_blob"] = "another-spec"
+        item["digest"] = digest(item["receipt"])
+        with self.assertRaisesRegex(ValueError, "normative"):
+            self.result()

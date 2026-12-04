@@ -1,0 +1,27 @@
+name: OpenNV review publisher
+on:
+  push:
+    branches: [opennv-publisher-control]
+permissions:
+  contents: read
+concurrency:
+  group: opennv-review-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Open-NV/routing-observability' && github.ref == 'refs/heads/opennv-publisher-control'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: opennv-review-publisher
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest -v
+      - name: Verify evidence and publish checks
+        run: python3 publisher.py
+        env:
+          PUBLISHER_APP_ID: ${{ vars.OPENNV_PUBLISHER_APP_ID }}
+          PUBLISHER_PEM: ${{ secrets.OPENNV_PUBLISHER_PRIVATE_KEY }}
+          REVIEW_BATCH: ${{ vars.OPENNV_REVIEW_BATCH }}
+          QUALIFICATION_PR: ${{ vars.OPENNV_QUALIFICATION_PR }}
