@@ -27,16 +27,24 @@
             Inspect BGP changes and replay the routes the observer had received.
           </p>
         </div>
-        <button id="openDeploy" class="primary" type="button">
-          ＋ Deploy BGP agent
-        </button>
+        <div class="toolbar-end">
+          <label
+            >Protocol
+            <select id="protocol">
+              <option value="frr-bmp-ipv4">BGP</option>
+              <option value="frr-ospfv2-lsdb">OSPF</option>
+            </select>
+          </label>
+          <button id="openDeploy" class="primary" type="button">
+            ＋ Deploy BGP agent
+          </button>
+        </div>
       </div>
       <div id="notice" aria-live="polite" hidden></div>
       <section id="empty" class="card empty">
         <h2>No captures yet</h2>
-        <p>
-          Deploy an agent to capture announcements and withdrawals from the two
-          FRR peers.
+        <p id="emptyText">
+          Deploy an agent to begin collecting lab observations.
         </p>
         <button id="emptyDeploy" type="button">Configure lab agent</button>
       </section>
@@ -45,6 +53,26 @@
           <label
             >Capture
             <select id="runs"></select
+          ></label>
+          <div id="asScope" class="scope-controls">
+            <label
+              >Autonomous system
+              <select id="asn">
+                <option value="">All ASes</option>
+              </select></label
+            >
+            <label
+              >Match by
+              <select id="asMatch" disabled>
+                <option value="peer">Peer AS</option>
+                <option value="origin">Origin AS</option>
+                <option value="path">Anywhere in AS path</option>
+              </select>
+            </label>
+          </div>
+          <label id="areaScope" hidden
+            >OSPF area
+            <select id="area"></select
           ></label>
           <div class="toolbar-end">
             <span id="verification" class="pill"></span
@@ -55,11 +83,13 @@
           <div class="section-title">
             <div>
               <h2>Churn over time</h2>
-              <p>Collector receipt time · UTC</p>
+              <p id="timeSource">Collector receipt time · UTC</p>
             </div>
             <div class="legend">
-              <span class="ann-dot"></span> Announcements
-              <span class="wd-dot"></span> Withdrawals
+              <span class="ann-dot"></span
+              ><span id="positiveLegend">Announcements</span>
+              <span class="wd-dot"></span
+              ><span id="negativeLegend">Withdrawals</span>
             </div>
           </div>
           <div
@@ -93,8 +123,8 @@
                   <tr>
                     <th>Time UTC</th>
                     <th>Change</th>
-                    <th>Prefix</th>
-                    <th>Peer</th>
+                    <th id="eventSubjectHeading">Prefix</th>
+                    <th id="eventPeerHeading">Peer</th>
                   </tr>
                 </thead>
                 <tbody id="events"></tbody>
@@ -108,7 +138,7 @@
           <section class="card state">
             <div class="section-title">
               <div>
-                <h2>Replayed routes</h2>
+                <h2 id="replayTitle">Replayed routes</h2>
                 <p id="stateTime"></p>
               </div>
             </div>
@@ -121,10 +151,10 @@
               <table>
                 <thead>
                   <tr>
-                    <th>Prefix</th>
-                    <th>Peer</th>
-                    <th>Next hop</th>
-                    <th>AS path</th>
+                    <th id="subjectHeading">Prefix</th>
+                    <th id="peerHeading">Peer</th>
+                    <th id="nextHopHeading">Next hop</th>
+                    <th id="pathHeading">AS path</th>
                   </tr>
                 </thead>
                 <tbody id="paths"></tbody>
@@ -138,7 +168,7 @@
       <form id="config">
         <div class="section-title">
           <div>
-            <h2>Deploy BGP agent</h2>
+            <h2 id="deployTitle">Deploy BGP agent</h2>
             <p>Start a capture in the disposable FRR lab.</p>
           </div>
           <button id="closeDeploy" type="button" aria-label="Close">×</button>
@@ -155,11 +185,12 @@
         /></label>
         <label
           >Agent profile
-          <select name="profile">
+          <select name="profile" id="agentProfile">
             <option value="frr-bmp-ipv4">FRR · BMP IPv4 unicast</option>
+            <option value="frr-ospfv2-lsdb">FRR · OSPFv2 sampled LSDB</option>
           </select></label
         >
-        <p class="agent-scope">
+        <p class="agent-scope" id="agentScope">
           Default VRF · pre-policy Adj-RIB-In · two synthetic peers
         </p>
         <label

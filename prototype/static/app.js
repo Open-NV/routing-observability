@@ -9,10 +9,20 @@ const checkpoints = {
   "a-withdraws": "A withdraws",
   restored: "Baseline restored",
 };
+const ospfProfile = "frr-ospfv2-lsdb";
+const ospfCheckpoints = {
+  baseline: "Initial LSDB",
+  "area-zero-add": "Area 0 link added",
+  "area-one-add": "Both area links present",
+  "area-zero-remove": "Area 0 link removed",
+  restored: "Baseline restored",
+};
+const ospfView = () => byId("protocol").value === ospfProfile;
 let selected,
   run,
   windowRange,
   detailRange,
+  replaySelection,
   page = 0,
   current = -1,
   change = 0,
@@ -47,8 +57,39 @@ function route(tail = "") {
   return "/api/runs/" + selected + tail;
 }
 
+function scopedQuery(params) {
+  const query = new URLSearchParams(params);
+  if (ospfView()) {
+    query.set("area", byId("area").value);
+  } else if (byId("asn").value) {
+    query.set("asn", byId("asn").value);
+    query.set("as_match", byId("asMatch").value);
+  }
+  return query;
+}
+
+function peerLabel(partition) {
+  const asn = run.peer_asns[partition];
+  return partition.toUpperCase() + (asn ? " · AS" + asn : "");
+}
+
 async function listRuns(preferred) {
-  const { runs } = await api("/api/runs");
+  const inventory = await api("/api/runs");
+  const requested = inventory.runs.find((item) => item.id === preferred);
+  if (requested) {
+    byId("protocol").value = requested.profile;
+    syncProtocolAddress();
+  }
+  const runs = inventory.runs.filter(
+    (item) => item.profile === byId("protocol").value,
+  );
+  const isOSPF = ospfView();
+  byId("openDeploy").textContent = isOSPF
+    ? "＋ Deploy OSPF lab"
+    : "＋ Deploy BGP agent";
+  byId("emptyText").textContent = isOSPF
+    ? "Deploy the two-area lab to capture FRR Router-LSA snapshots."
+    : "Deploy an agent to capture announcements and withdrawals from the two FRR peers.";
   byId("empty").hidden = runs.length > 0;
   byId("workspace").hidden = runs.length === 0;
   byId("runs").replaceChildren(
@@ -66,47 +107,85 @@ async function listRuns(preferred) {
     ),
   );
   if (runs.length) {
-    byId("runs").value = preferred || selected || runs[0].id;
-    await selectRun(byId("runs").value || runs[0].id);
+    const id =
+      runs.find((item) => item.id === (preferred || selected))?.id ||
+      runs[0].id;
+    byId("runs").value = id;
+    await selectRun(id);
   }
 }
 
 async function selectRun(id) {
   selected = id;
+  current = -1;
+  windowRange = null;
+  detailRange = null;
+  replaySelection = null;
   const revision = ++change;
   const capture = await api(route());
   if (revision !== change) return;
   run = capture;
+  const isOSPF = ospfView();
+  byId("asScope").hidden = isOSPF;
+  byId("areaScope").hidden = !isOSPF;
+  if (isOSPF) {
+    const previous = byId("area").value;
+    byId("area").replaceChildren(
+      ...run.areas.map((area) => new Option(area, area)),
+    );
+    byId("area").value = run.areas.includes(previous) ? previous : run.areas[0];
+  } else {
+    const previousAS = byId("asn").value;
+    byId("asn").replaceChildren(
+      new Option("All ASes", ""),
+      ...run.asns.map((asn) => new Option("AS" + asn, asn)),
+    );
+    byId("asn").value = run.asns.includes(Number(previousAS)) ? previousAS : "";
+    byId("asMatch").disabled = !byId("asn").value;
+  }
+  for (const [id, bgp, ospf] of [
+    ["timeSource", "Collector receipt time · UTC", "FRR snapshot time · UTC"],
+    ["positiveLegend", "Announcements", "LSAs installed or changed"],
+    ["negativeLegend", "Withdrawals", "LSAs removed"],
+    ["eventSubjectHeading", "Prefix", "Router-LSA / link"],
+    ["eventPeerHeading", "Peer", "Advertising router"],
+    ["replayTitle", "Replayed routes", "Observed Router-LSAs"],
+    ["subjectHeading", "Prefix", "Link state ID"],
+    ["peerHeading", "Peer", "Advertising router"],
+    ["nextHopHeading", "Next hop", "Sequence"],
+    ["pathHeading", "AS path", "Links"],
+  ])
+    byId(id).textContent = isOSPF ? ospf : bgp;
   byId("checkpoints").replaceChildren(
     new Option("Selected time or event", ""),
-    ...Object.entries(checkpoints).map(
+    ...Object.entries(isOSPF ? ospfCheckpoints : checkpoints).map(
       ([key, label]) => new Option(label, run.checkpoints[key].sequence),
     ),
   );
   const comparison = await api(route("/comparison"));
   if (revision !== change) return;
   byId("verification").textContent = comparison.passed
-    ? "FRR verified"
+    ? isOSPF
+      ? "FRR LSDB and SPF verified"
+      : "FRR verified"
     : "FRR comparison failed";
   byId("verification").classList.toggle("warn", !comparison.passed);
   await setRange(run.from_ms, run.to_ms, revision);
 }
 
-async function setRange(from, to, revision = change) {
+async function setRange(from, to, revision = change, focus) {
   const pendingReplay = requestNumber;
   const request = ++rangeRequest;
   windowRange = { from, to };
   byId("rangeStart").value = inputTime(from);
   byId("rangeEnd").value = inputTime(to);
-  const chart = await api(
-    route("/history?" + new URLSearchParams(windowRange)),
-  );
+  const chart = await api(route("/history?" + scopedQuery(windowRange)));
   if (revision !== change || request !== rangeRequest) return;
-  renderChart(chart);
-  await drill(windowRange, pendingReplay);
+  renderChart(chart, focus?.range);
+  await drill(focus?.range || windowRange, pendingReplay, focus?.selection);
 }
 
-function renderChart(data) {
+function renderChart(data, selectedRange) {
   const max = Math.max(
     1,
     ...data.buckets.map((item) => item.upsert + item.withdraw),
@@ -116,7 +195,13 @@ function renderChart(data) {
       const button = element("button", "", "bucket");
       button.type = "button";
       button.dataset.bucket = index;
-      button.setAttribute("aria-pressed", "false");
+      button.setAttribute(
+        "aria-pressed",
+        String(
+          item.from_ms === selectedRange?.from &&
+            item.to_ms === selectedRange?.to,
+        ),
+      );
       button.setAttribute(
         "aria-label",
         time(item.from_ms) +
@@ -124,9 +209,17 @@ function renderChart(data) {
           time(item.to_ms) +
           " UTC, " +
           item.upsert +
-          (item.upsert === 1 ? " announcement, " : " announcements, ") +
+          (ospfView()
+            ? " LSA installs or changes, "
+            : item.upsert === 1
+              ? " announcement, "
+              : " announcements, ") +
           item.withdraw +
-          (item.withdraw === 1 ? " withdrawal" : " withdrawals"),
+          (ospfView()
+            ? " LSA removals"
+            : item.withdraw === 1
+              ? " withdrawal"
+              : " withdrawals"),
       );
       button.title = button.getAttribute("aria-label");
       for (const [kind, count] of [
@@ -152,7 +245,7 @@ function renderChart(data) {
   );
 }
 
-async function drill(range, pendingReplay = requestNumber) {
+async function drill(range, pendingReplay = requestNumber, selection) {
   detailRange = { ...range };
   page = 0;
   const revision = change;
@@ -163,14 +256,14 @@ async function drill(range, pendingReplay = requestNumber) {
     request === drillRequest &&
     pendingReplay === requestNumber
   )
-    await showReplay({ at: Math.min(range.to, run.to_ms) });
+    await showReplay(selection || { at: Math.min(range.to, run.to_ms) });
 }
 
 async function loadEvents() {
   const revision = change;
   const request = ++historyRequest;
   const data = await api(
-    route("/history?" + new URLSearchParams({ ...detailRange, page })),
+    route("/history?" + scopedQuery({ ...detailRange, page })),
   );
   if (revision !== change || request !== historyRequest) return;
   byId("eventRange").textContent =
@@ -195,16 +288,29 @@ async function loadEvents() {
         showReplay({ sequence: item.sequence }).catch(showError),
       );
       moment.append(button);
-      row.append(
-        moment,
-        element(
-          "td",
-          item.op === "upsert" ? "Announce" : "Withdraw",
-          "change-" + item.op,
-        ),
-        element("td", item.prefix || item.path.prefix),
-        element("td", item.partition.toUpperCase()),
-      );
+      if (ospfView()) {
+        const links = [
+          ...item.added.map((link) => "+ " + link),
+          ...item.removed.map((link) => "− " + link),
+        ];
+        row.append(
+          moment,
+          element("td", item.kind, "change-" + item.op),
+          element("td", links.join(", ") || item.lsa.lsid),
+          element("td", item.lsa.router),
+        );
+      } else {
+        row.append(
+          moment,
+          element(
+            "td",
+            item.op === "upsert" ? "Announce" : "Withdraw",
+            "change-" + item.op,
+          ),
+          element("td", item.prefix || item.path.prefix),
+          element("td", peerLabel(item.partition)),
+        );
+      }
       return row;
     }),
   );
@@ -212,7 +318,9 @@ async function loadEvents() {
     const row = element("tr");
     const cell = element(
       "td",
-      "No announcements or withdrawals in this range.",
+      ospfView()
+        ? "No Router-LSA changes in this area and time range."
+        : "No announcements or withdrawals in this range.",
     );
     cell.colSpan = 4;
     row.append(cell);
@@ -223,45 +331,70 @@ async function loadEvents() {
 }
 
 async function showReplay(query) {
+  replaySelection = query;
   const revision = change;
   const request = ++requestNumber;
-  const result = await api(route("/replay?" + new URLSearchParams(query)));
+  const result = await api(route("/replay?" + scopedQuery(query)));
   if (revision !== change || request !== requestNumber) return;
   current = result.sequence;
   const mark = Object.values(run.checkpoints).some(
     (item) => item.sequence === current,
   );
   byId("checkpoints").value = mark ? String(current) : "";
+  const isOSPF = ospfView();
+  const entries = isOSPF ? result.lsas : result.paths;
   byId("stateTime").textContent =
-    time(result.at_ms) +
+    time(isOSPF ? result.sampled_at_ms : result.at_ms) +
     " UTC · " +
-    result.paths.length +
-    " paths · " +
+    entries.length +
+    (isOSPF ? " Router-LSAs · " : " paths · ") +
     result.manifest.state_sha256.slice(0, 12);
   byId("coverage").replaceChildren(
+    element("span", "Capture coverage", "peer-coverage-label"),
     ...result.coverage.map((item) =>
       element(
         "span",
-        "Peer " + item.partition.toUpperCase() + " · " + item.status,
-        "pill" + (item.status === "complete" ? "" : " warn"),
+        (isOSPF
+          ? "Area " + item.area
+          : "Peer " + item.partition.toUpperCase()) +
+          " · " +
+          item.status,
+        "pill" + (["complete", "sampled"].includes(item.status) ? "" : " warn"),
       ),
     ),
   );
   byId("paths").replaceChildren(
-    ...result.paths.map((item) => {
+    ...entries.map((item) => {
+      const columns = isOSPF
+        ? [
+            item.lsid,
+            item.router,
+            item.sequence_number,
+            item.link_labels.join(", "),
+          ]
+        : [
+            item.prefix,
+            peerLabel(item.partition) + (item.stale ? " (stale)" : ""),
+            item.next_hop,
+            item.as_path.join(" "),
+          ];
       const row = element("tr");
-      row.append(
-        element("td", item.prefix),
-        element(
-          "td",
-          item.partition.toUpperCase() + (item.stale ? " (stale)" : ""),
-        ),
-        element("td", item.next_hop),
-        element("td", item.as_path.join(" ")),
-      );
+      row.append(...columns.map((value) => element("td", value)));
       return row;
     }),
   );
+  if (!entries.length) {
+    const row = element("tr");
+    const cell = element(
+      "td",
+      isOSPF
+        ? "No observed Router-LSAs at this cutoff."
+        : "No matching paths at this cutoff.",
+    );
+    cell.colSpan = 4;
+    row.append(cell);
+    byId("paths").append(row);
+  }
   for (const row of byId("events").children)
     row.classList.toggle("selected", Number(row.dataset.sequence) === current);
 }
@@ -288,8 +421,37 @@ async function watchJob(job) {
   throw new Error("The capture is still running. Reload to check progress.");
 }
 
+function showDeployProfile() {
+  const isOSPF = byId("agentProfile").value === ospfProfile;
+  byId("deployTitle").textContent = isOSPF
+    ? "Deploy OSPF lab"
+    : "Deploy BGP agent";
+  byId("agentScope").textContent = isOSPF
+    ? "Read-only Type 1 LSA snapshots · areas 0.0.0.0 and 0.0.0.1"
+    : "Default VRF · pre-policy Adj-RIB-In · two synthetic peers";
+}
+
 for (const id of ["openDeploy", "emptyDeploy"])
-  byId(id).addEventListener("click", () => byId("deploy").showModal());
+  byId(id).addEventListener("click", () => {
+    byId("agentProfile").value = byId("protocol").value;
+    showDeployProfile();
+    byId("deploy").showModal();
+  });
+byId("agentProfile").addEventListener("change", showDeployProfile);
+function syncProtocolAddress() {
+  history.replaceState(null, "", ospfView() ? "#ospf" : location.pathname);
+}
+byId("protocol").value =
+  location.hash === "#ospf" ? ospfProfile : "frr-bmp-ipv4";
+byId("protocol").addEventListener("change", () => {
+  syncProtocolAddress();
+  ++change;
+  current = -1;
+  windowRange = null;
+  detailRange = null;
+  replaySelection = null;
+  listRuns().catch(showError);
+});
 byId("closeDeploy").addEventListener("click", () => byId("deploy").close());
 byId("config").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -336,6 +498,18 @@ byId("checkpoints").addEventListener("change", (event) => {
       showError,
     );
 });
+function applyScopeFilter() {
+  byId("asMatch").disabled = !byId("asn").value;
+  if (!windowRange) return;
+  const focus =
+    replaySelection && detailRange
+      ? { range: detailRange, selection: replaySelection }
+      : undefined;
+  setRange(windowRange.from, windowRange.to, ++change, focus).catch(showError);
+}
+byId("asn").addEventListener("change", applyScopeFilter);
+byId("asMatch").addEventListener("change", applyScopeFilter);
+byId("area").addEventListener("change", applyScopeFilter);
 byId("previous").addEventListener("click", () => {
   page--;
   loadEvents().catch(showError);

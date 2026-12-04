@@ -13,6 +13,9 @@ An operator selects a time range and drills into an activity bucket, a routing e
 - P004-03. Persist verified capture metadata, the immutable replay journal, receipt times and the FRR comparison. Use observed time to select a cursor vector and retain partition order. Preserve per-peer coverage in replay results.
 - P004-04. Present historical activity grouped by time, drill into events and reconstruct per-peer state at a selected time or event. Show acquisition and fixture test status visibly.
 - P004-05. Validate both profiles by running live containerlab captures and comparing replay to FRR. Import the same portable capture on both profiles to verify matching replay and history outputs.
+- P004-06. Filter BGP churn and replayed paths by peer, origin, or AS path membership. Apply the same filter to chart and event totals. Keep the capture's journal cutoff and coverage intact. Attribute a withdrawal by the preceding covered observation for origin or path queries.
+
+- P004-07. Record Router-LSA snapshots in two independent OSPFv2 areas through read-only FRR observation. Verify each held test change against the observer's FRR SPF routes. Filter link-state changes and past snapshots by observed area. Mark the result as sampled and an absent area as uncovered.
 
 ## Success Criteria
 
@@ -20,4 +23,4 @@ Each profile starts from Compose and completes a deploy request with actual FRR 
 
 ## Scope
 
-Lab prototype for the fixed synthetic IPv4 topology. Agent configuration controls the lab source identity and bounded capture choices. The UI submits an on-demand run. Qualification covers the existing FRR BMP stream and does not establish production scale, credentials management or authorization for external devices.
+Lab prototype for fixed synthetic IPv4 topologies. The OSPF view covers sampled Type 1 LSAs from the two-area lab. Agent configuration controls the lab source identity and bounded capture choices. The UI submits an on-demand run. Qualification covers the existing FRR BMP stream and does not establish production scale, credentials management or authorization for external devices.

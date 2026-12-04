@@ -11,8 +11,10 @@ import time
 
 from lab import bmp_lab
 from lab import run as lab
+from . import ospf_lab
+from .ospf import PROFILE as OSPF_PROFILE
 from .evidence import seal_timed
-from .model import MAX_RUNS, SPOOL, atomic_json, inspect_job, job_paths, read_json, run_id
+from .model import MAX_RUNS, SPOOL, atomic_json, inspect_job, job_paths, read_json, run_id, validate_run
 
 APP_LAB = Path("/opt/app/lab")
 PENDING = SPOOL / "pending"
@@ -74,8 +76,16 @@ def containerlab(action, work, *, check=True):
 
 def record(job, work, evidence):
     provision(work)
+    ospf_mode = job["config"]["profile"] == OSPF_PROFILE
+    if ospf_mode:
+        ospf_lab.configure(work)
     try:
         containerlab("deploy", work)
+        if ospf_mode:
+            document = validate_run(ospf_lab.capture(job))
+            evidence.mkdir()
+            atomic_json(evidence / "run.json", document)
+            return
         lab.checkpoint("initial convergence", set())
         sender = bmp_lab.network_ip(bmp_lab.OBSERVER)
         bmp_lab.start_receiver(RECEIVER_IMAGE, sender)

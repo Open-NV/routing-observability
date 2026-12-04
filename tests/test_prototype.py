@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from prototype import worker
+from prototype.as_scope import ASFilter, as_inventory
 from prototype.evidence import seal_timed, verify_timed
 from prototype.model import (PROFILE, atomic_json, event_history, from_capture, make_job,
                              read_json, received_times, replay_at, validate_run)
@@ -45,6 +46,45 @@ class PrototypeHistoryTests(unittest.TestCase):
         self.assertEqual([(r["partition"], r["op"]) for r in events], [("a", "withdraw")])
         view = replay_at(doc, sequence=events[0]["sequence"])
         self.assertEqual([r["partition"] for r in view["paths"] if r["prefix"] == "203.0.113.0/24"], ["b"])
+
+    def test_as_filter_keeps_chart_events_and_replay_in_scope(self):
+        doc = validate_run(self.run)
+        self.assertEqual(as_inventory(doc["bundle"]["payload"]),
+                         {"peer_asns": {"a": 64513, "b": 64514}, "asns": [64513, 64514]})
+        scope = ASFilter(64513, "peer")
+        history = event_history(doc, as_filter=scope)
+        self.assertEqual([(e["partition"], e["op"]) for e in history["events"]],
+                         [("a", "upsert"), ("a", "withdraw")])
+        self.assertEqual(sum(bucket["upsert"] + bucket["withdraw"] for bucket in history["buckets"]), 2)
+        sequence = doc["checkpoints"]["both-advertise"]["sequence"]
+        full = replay_at(doc, sequence=sequence)
+        filtered = replay_at(doc, sequence=sequence, as_filter=scope)
+        self.assertEqual({p["partition"] for p in filtered["paths"]}, {"a"})
+        self.assertEqual(filtered["coverage"], full["coverage"])
+        self.assertEqual(filtered["manifest"], full["manifest"])
+
+    def test_path_and_origin_withdrawals_use_the_path_before_the_selected_range(self):
+        doc = self.run
+        prior = next(e for e in doc["bundle"]["payload"]["events"]
+                     if e["partition"] == "a" and e["op"] == "upsert")
+        prior["path"]["as_path"] = [64513, 64520, 64521]
+        at = doc["checkpoints"]["a-withdraws"]["at_ms"]
+        for asn, mode, count in ((64520, "path", 1), (64520, "origin", 0),
+                                 (64521, "origin", 1), (64514, "peer", 0)):
+            history = event_history(doc, at, at, as_filter=ASFilter(asn, mode))
+            self.assertEqual(history["total"], count, (asn, mode))
+            if count:
+                self.assertEqual(history["events"][0]["op"], "withdraw")
+                self.assertEqual(history["buckets"][0]["withdraw"], 1)
+
+    def test_as_query_rejects_invalid_scope_and_unknown_as_has_no_results(self):
+        from prototype.server import as_query
+        for query in ({"as_match": ["origin"]}, {"asn": ["0"]}, {"asn": ["4294967296"]},
+                      {"asn": ["64513"], "as_match": ["ospf"]}, {"asn": ["64513", "64514"]}):
+            with self.assertRaises(ValueError):
+                as_query(query)
+        self.assertEqual(event_history(self.run, as_filter=ASFilter(64496, "peer"))["events"], [])
+        self.assertEqual(replay_at(self.run, as_filter=ASFilter(64496, "peer"))["paths"], [])
 
     def test_ingestion_timing_preserves_frame_order_and_missing_evidence_fails(self):
         journal = [(10, {}), (15, {}), (25, {})]

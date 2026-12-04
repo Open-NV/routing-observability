@@ -10,9 +10,11 @@ from routing_replay.bmp import PEERS, PHASES, decode, request_at
 from routing_replay.format import fields, require, unpack
 from routing_replay.replay import replay
 
+from .as_scope import peer_asns, route_events
+from . import ospf
+
 SPOOL = Path("/spool")
 HISTORY_LIMIT = 8 * 1024 * 1024
-OPERATIONS = {"upsert", "withdraw"}
 PROFILE = "frr-bmp-ipv4"
 DETAIL_LIMIT = 200
 MAX_RUNS = 100
@@ -28,7 +30,7 @@ def make_job(config):
             re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}", config["label"]),
             "Enter a source name of 1–40 letters, numbers, spaces, dots, hyphens or underscores")
     require(type(config["pace"]) is int and 1 <= config["pace"] <= 5, "Select a cadence of 1–5 seconds")
-    require(config["profile"] == PROFILE, "Unsupported lab profile")
+    require(config["profile"] in (PROFILE, ospf.PROFILE), "Unsupported lab profile")
     return {"id": uuid.uuid4().hex, "created_ms": time.time_ns() // 1_000_000, "config": config}
 
 
@@ -111,6 +113,12 @@ def from_capture(job, bundle, raw, timing, manifest, report):
 
 
 def validate_run(document):
+    if document["job"]["config"]["profile"] == ospf.PROFILE:
+        fields(document, ("job", "samples", "report"))
+        inspect_job(document["job"])
+        require(document["report"] == ospf.summarize(document["samples"]), "OSPF evidence differs from report")
+        require(len(json_bytes(document)) <= HISTORY_LIMIT, "Run exceeds the prototype storage limit")
+        return document
     fields(document, ("job", "bundle", "events_ms", "checkpoints", "report"))
     job = inspect_job(document["job"])
     payload, _, _ = unpack(document["bundle"])
@@ -162,32 +170,47 @@ def validate_run(document):
 
 
 def metadata(document):
-    return {"id": document["job"]["id"], "label": document["job"]["config"]["label"],
-            "created_ms": document["job"]["created_ms"], "from_ms": document["events_ms"][0],
-            "to_ms": document["events_ms"][-1]}
+    job = document["job"]
+    profile = job["config"]["profile"]
+    window = (ospf.metadata(document) if profile == ospf.PROFILE else
+              {"from_ms": document["events_ms"][0], "to_ms": document["events_ms"][-1]})
+    return {"id": job["id"], "label": job["config"]["label"], "created_ms": job["created_ms"],
+            "profile": profile, **window}
 
 
-def event_history(document, start=None, end=None, *, page=0):
-    times = document["events_ms"]
-    start = times[0] if start is None else start
-    end = times[-1] if end is None else end
-    require(0 <= start <= end < 2**53 and start <= times[-1] and end >= times[0], "Invalid history range")
+def event_history(document, start=None, end=None, *, page=0, as_filter=None, area=None):
+    window = metadata(document)
+    start = window["from_ms"] if start is None else start
+    end = window["to_ms"] if end is None else end
+    require(0 <= start <= end < 2**53 and start <= window["to_ms"] and end >= window["from_ms"],
+            "Invalid history range")
     width = max(250, (end - start + 12) // 12)
     buckets = [{"from_ms": lo, "to_ms": min(lo + width - 1, end), "upsert": 0, "withdraw": 0}
                for lo in range(start, end + 1, width)]
+    if area is not None:
+        observed = ospf.changes(document, area)
+    else:
+        times = document["events_ms"]
+        payload = document["bundle"]["payload"]
+        observed = ({"sequence": sequence, "at_ms": times[sequence], **event}
+                    for sequence, event in route_events(payload, as_filter))
     events = []
-    for sequence, (at, event) in enumerate(zip(times, document["bundle"]["payload"]["events"])):
-        if at < start or at > end:
-            continue
-        if event["op"] in OPERATIONS:
+    for event in observed:
+        at = event["at_ms"]
+        if at > end:
+            break
+        if at >= start:
             buckets[(at - start) // width][event["op"]] += 1
-            events.append({"sequence": sequence, "at_ms": at, **event})
+            events.append(event)
     offset = page * DETAIL_LIMIT
-    return {"buckets": buckets, "events": events[offset:offset + DETAIL_LIMIT],
-            "total": len(events), "from_ms": start, "to_ms": end}
+    response = {"buckets": buckets, "events": events[offset:offset + DETAIL_LIMIT],
+                "total": len(events), "from_ms": start, "to_ms": end}
+    if area is not None:
+        response["coverage"] = "sampled" if area in ospf.catalog(document)["areas"] else "uncovered"
+    return response
 
 
-def replay_at(document, *, at=None, sequence=None):
+def replay_at(document, *, at=None, sequence=None, as_filter=None):
     from bisect import bisect_right
     bundle = document["bundle"]
     payload = bundle["payload"]
@@ -204,5 +227,9 @@ def replay_at(document, *, at=None, sequence=None):
     for event in payload["events"][:sequence + 1]:
         cutoff[event["partition"]] = event["offset"]
     tenant = payload["partitions"][0]["view"]["tenant"]
-    return {"at_ms": at, "sequence": sequence, **replay(bundle, {"generation": payload["generation"],
-                                                               "tenant": tenant, "cutoff": cutoff})}
+    result = replay(bundle, {"generation": payload["generation"], "tenant": tenant, "cutoff": cutoff})
+    if as_filter is not None:
+        peers = peer_asns(payload)
+        result["paths"] = [path for path in result["paths"]
+                           if as_filter.includes(peers[path["partition"]], path)]
+    return {"at_ms": at, "sequence": sequence, **result}

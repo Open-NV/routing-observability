@@ -6,6 +6,8 @@ import re
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
+from . import ospf
+from .as_scope import ASFilter, as_inventory
 from .model import (MAX_RUNS, SPOOL, atomic_json, event_history, job_paths, json_bytes, make_job,
                     metadata, read_json, replay_at, run_id)
 from .store import connect, put_verified
@@ -49,6 +51,14 @@ def number(query, key, default=None):
     return int(value[0])
 
 
+def as_query(query):
+    asn = number(query, "asn")
+    modes = query.get("as_match", ["peer"])
+    if len(modes) != 1 or (asn is None and "as_match" in query):
+        raise ValueError("Choose one AS match mode with an ASN")
+    return ASFilter(asn, modes[0]) if asn is not None else None
+
+
 class Handler(BaseHTTPRequestHandler):
     def send(self, status, raw, content_type):
         self.send_response(status)
@@ -79,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
                 file, content_type = ASSETS[url.path]
                 self.send(200, (STATIC / file).read_bytes(), content_type)
                 return
-            query = parse_qs(url.query, max_num_fields=8)
+            query = parse_qs(url.query, keep_blank_values=True, max_num_fields=8)
             self.read_api(url.path, query)
         except FileNotFoundError:
             self.json({"error": "Run or deployment not found."}, 404)
@@ -134,16 +144,31 @@ class Handler(BaseHTTPRequestHandler):
         elif match := ROUTE.fullmatch(path):
             key, action = match.groups()
             document = get_run(key)
+            info = metadata(document)
+            is_ospf = info["profile"] == ospf.PROFILE
+            if action in ("history", "replay"):
+                as_filter = as_query(query)
+                areas = query.get("area", [])
+                if is_ospf and (len(areas) != 1 or as_filter is not None):
+                    raise ValueError("Choose one OSPF area for this capture")
+                if not is_ospf and areas:
+                    raise ValueError("This capture contains BGP observations")
+                area = ospf.ospf_area(areas[0]) if is_ospf else None
             if action == "history":
                 page = number(query, "page", 0)
-                self.json(event_history(document, number(query, "from"), number(query, "to"), page=page))
+                self.json(event_history(document, number(query, "from"), number(query, "to"),
+                                        page=page, as_filter=as_filter, area=area))
             elif action == "replay":
-                self.json(replay_at(document, at=number(query, "at"), sequence=number(query, "sequence")))
+                time_query = {"at": number(query, "at"), "sequence": number(query, "sequence")}
+                result = (ospf.replay_at(document, area, **time_query) if is_ospf else
+                          replay_at(document, as_filter=as_filter, **time_query))
+                self.json(result)
             elif action == "comparison":
                 self.json(document["report"])
             else:
-                self.json({**metadata(document), "config": document["job"]["config"],
-                           "checkpoints": document["checkpoints"]})
+                catalog = (ospf.catalog(document) if is_ospf else
+                           {"checkpoints": document["checkpoints"], **as_inventory(document["bundle"]["payload"])})
+                self.json({**info, "config": document["job"]["config"], **catalog})
         else:
             raise FileNotFoundError(path)
 

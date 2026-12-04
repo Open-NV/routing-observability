@@ -33,7 +33,8 @@ class Postgres:
     def runs(self):
         from psycopg.rows import dict_row
         with self.connect() as db, db.cursor(row_factory=dict_row) as cursor:
-            cursor.execute("""SELECT run_id as id, label, created_ms, from_ms, to_ms FROM observed_runs
+            cursor.execute("""SELECT run_id as id, label, created_ms, from_ms, to_ms,
+                data #>> '{job,config,profile}' AS profile FROM observed_runs
                 ORDER BY created_ms DESC, id DESC LIMIT %s""", (MAX_RUNS,))
             return cursor.fetchall()
 
@@ -65,13 +66,15 @@ class ClickHouse:
         return json.loads(json.loads(result)["data"]) if result else None
 
     def put(self, meta, document):
-        row = {**meta, "run_id": meta["id"], "data": json_bytes(document).decode()}
+        row = {key: value for key, value in meta.items() if key != "profile"}
+        row.update(run_id=meta["id"], data=json_bytes(document).decode())
         del row["id"]
         self.query("INSERT INTO observed_runs FORMAT JSONEachRow", data=json_bytes(row) + b"\n")
 
     def runs(self):
         result = self.query(f"""SELECT run_id as id, any(label) as label, any(created_ms) as created_ms,
-            any(from_ms) as from_ms, any(to_ms) as to_ms FROM observed_runs GROUP BY run_id
+            any(from_ms) as from_ms, any(to_ms) as to_ms,
+            any(JSONExtractString(data, 'job', 'config', 'profile')) as profile FROM observed_runs GROUP BY run_id
             ORDER BY created_ms DESC, id DESC LIMIT {MAX_RUNS} FORMAT JSONEachRow""")
         return [json.loads(line) for line in result.splitlines()]
 
