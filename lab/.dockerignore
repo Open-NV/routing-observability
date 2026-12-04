@@ -3,3 +3,4 @@
 !configs
 !configs/**
 !topology.clab.yml
+!bmp_collect.py
