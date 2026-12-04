@@ -1,0 +1,32 @@
+name: churn
+mgmt:
+  network: churn-mgmt
+  ipv4-subnet: 172.30.251.0/24
+  external-access: false
+topology:
+  defaults:
+    kind: linux
+    image: opennv-lab/frr:10.7.1
+    binds:
+      - configs/daemons:/etc/frr/daemons:ro
+      - configs/vtysh.conf:/etc/frr/vtysh.conf:ro
+  nodes:
+    obs:
+      binds:
+        - configs/obs.conf:/etc/frr/frr.conf:ro
+      exec:
+        - ip addr add 10.77.1.1/30 dev eth1
+        - ip addr add 10.77.2.1/30 dev eth2
+    a:
+      binds:
+        - configs/a.conf:/etc/frr/frr.conf:ro
+      exec:
+        - ip addr add 10.77.1.2/30 dev eth1
+    b:
+      binds:
+        - configs/b.conf:/etc/frr/frr.conf:ro
+      exec:
+        - ip addr add 10.77.2.2/30 dev eth1
+  links:
+    - endpoints: ["obs:eth1", "a:eth1"]
+    - endpoints: ["obs:eth2", "b:eth1"]

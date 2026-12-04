@@ -22,6 +22,7 @@ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-
 ```
 
 - Review the [first specification](specs/001-observation-foundation/spec.md) for examples and acceptance criteria.
+- Run the [optional containerlab BGP churn lab](lab/README.md) to observe actual eBGP route announcements and withdrawals.
 - Read the [architecture review and roadmap](docs/design-review.md) for the proposed system boundaries and outstanding decisions.
 - Follow the [contribution workflow](CONTRIBUTING.md) for spec approval, implementation and review.
 - Read the [security policy](SECURITY.md) for private reporting.
