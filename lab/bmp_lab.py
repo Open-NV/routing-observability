@@ -55,11 +55,11 @@ def capture_bytes():
     return result.stdout
 
 
-def wait_boundary(run_id, phase, start):
+def wait_boundary(run_id, phase, start, pre_action):
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         _, journal = decode(capture_bytes(), run_id, allow_partial=True)
-        boundary = next_boundary(journal, phase, start)
+        boundary = next_boundary(journal, phase, start, pre_action)
         if boundary is not None:
             return boundary
         time.sleep(0.15)
@@ -75,17 +75,22 @@ def capture(destination):
     lab.vty("obs", "configure terminal", "router bgp 64512", "bmp targets lab",
             f"bmp connect {network_ip(RECEIVER)} port 11019 min-retry 500 max-retry 5000", "bmp monitor ipv4 unicast pre-policy")
     run_id = uuid.uuid4().hex
-    raw_inputs, boundaries = {}, {}
+    raw_inputs, boundaries, frontiers = {}, {}, {"baseline": 0}
     start = 0
     for phase, change in PHASES.items():
         if change:
             peer, operation = change
+            before = capture_bytes()
+            _, journal = decode(before, run_id, allow_partial=True)
+            if any(end > start for end, _ in journal):
+                raise RuntimeError(f"Unexpected BMP operation before issuing {phase}")
+            frontiers[phase] = len(before)
             lab.announce(peer, operation == "upsert")
-        start = boundaries[phase] = wait_boundary(run_id, phase, start)
+        start = boundaries[phase] = wait_boundary(run_id, phase, start, frontiers[phase])
         for peer, snapshot in lab.checkpoint(phase, ADVERTISERS[phase]).items():
             raw_inputs[snapshot_name(phase, peer)] = snapshot
     raw_inputs["stream.bmp"] = capture_bytes()
-    return seal(destination, raw_inputs, run_id, boundaries, sender)
+    return seal(destination, raw_inputs, run_id, boundaries, sender, frontiers)
 
 
 def main():

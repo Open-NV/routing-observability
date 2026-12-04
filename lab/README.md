@@ -66,8 +66,8 @@ python3 -m routing_replay ./bmp-replayed/bundle.json ./bmp-replayed/request-both
 The receiver uses the isolated lab management network. It drops all
 capabilities, runs as an unprivileged user, and checks that the connection
 comes from the observer's lab address. The exporter sends pre-policy IPv4
-unicast monitoring from the observer. Each churn step waits for the expected
-next BMP route operation, then saves the observer's received-routes JSON for
+unicast monitoring from the observer. Each churn step records the receiver byte position before issuing the change,
+waits for the expected next BMP route operation, then saves the observer's received-routes JSON for
 both peers. An unverified boundary fails capture or offline verification.
 
 The capture directory contains the original BMP bytes and FRR JSON,

@@ -4,8 +4,9 @@ from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from routing_replay.bmp import PEERS, PHASES, PREFIX, check_peer_up, decode, next_boundary
+from routing_replay.bmp import LOCAL_PEER, PEERS, PHASES, PREFIX, check_peer_up, decode, next_boundary
 from routing_replay.bmp_artifact import ADVERTISERS, json_bytes, seal, snapshot_name, verify
 from routing_replay.format import EvidenceError
 
@@ -66,12 +67,13 @@ def fixture():
 class BMPTests(unittest.TestCase):
     def setUp(self):
         self.files, self.boundaries = fixture()
+        self.frontiers = dict(zip(PHASES, [0, *list(self.boundaries.values())[:-1]]))
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
     def test_complete_capture_replays_identically(self):
-        self.assertTrue(seal(self.root / "artifact", self.files, RUN, self.boundaries, "172.30.251.2"))
+        self.assertTrue(seal(self.root / "artifact", self.files, RUN, self.boundaries, "172.30.251.2", self.frontiers))
         for name in ("offline1", "offline2"):
             self.assertTrue(verify(self.root / "artifact", self.root / name))
         for file in (self.root / "offline1").iterdir():
@@ -80,13 +82,14 @@ class BMPTests(unittest.TestCase):
     def test_partial_frame_does_not_count_as_a_boundary(self):
         raw = self.files["stream.bmp"][:-1]
         _, journal = decode(raw, RUN, allow_partial=True)
-        self.assertIsNone(next_boundary(journal, "restored", self.boundaries["a-withdraws"]))
+        self.assertIsNone(next_boundary(journal, "restored", self.boundaries["a-withdraws"],
+                                        self.frontiers["restored"]))
         with self.assertRaisesRegex(EvidenceError, "Truncated BMP frame"):
             decode(raw, RUN)
 
     def test_integrity_fails_after_raw_byte_change(self):
         directory = self.root / "artifact"
-        seal(directory, self.files, RUN, self.boundaries, "172.30.251.2")
+        seal(directory, self.files, RUN, self.boundaries, "172.30.251.2", self.frontiers)
         (directory / "stream.bmp").write_bytes(self.files["stream.bmp"] + b"x")
         with self.assertRaisesRegex(EvidenceError, "SHA-256 mismatch"):
             verify(directory, self.root / "offline")
@@ -97,7 +100,7 @@ class BMPTests(unittest.TestCase):
         snapshot["receivedRoutes"][PREFIX]["nextHop"] = "10.77.2.3"
         self.files[name] = json_bytes(snapshot)
         directory = self.root / "artifact"
-        self.assertFalse(seal(directory, self.files, RUN, self.boundaries, "172.30.251.2"))
+        self.assertFalse(seal(directory, self.files, RUN, self.boundaries, "172.30.251.2", self.frontiers))
         target = self.root / "offline"
         self.assertFalse(verify(directory, target))
         report = json.loads((target / "report.json").read_text())
@@ -109,7 +112,7 @@ class BMPTests(unittest.TestCase):
         for value in (None, self.boundaries["a-withdraws"]):
             self.boundaries["both-advertise"] = value
             with self.assertRaisesRegex(EvidenceError, "Unverified BMP boundary"):
-                seal(self.root / "artifact", self.files, RUN, self.boundaries, "172.30.251.2")
+                seal(self.root / "artifact", self.files, RUN, self.boundaries, "172.30.251.2", self.frontiers)
 
     def test_negotiated_add_path_rejected_but_receive_only_is_valid(self):
         def opened(mode):
@@ -123,7 +126,44 @@ class BMPTests(unittest.TestCase):
 
     def test_stored_derived_bundle_tampering_is_rejected(self):
         directory = self.root / "artifact"
-        seal(directory, self.files, RUN, self.boundaries, "172.30.251.2")
+        seal(directory, self.files, RUN, self.boundaries, "172.30.251.2", self.frontiers)
         (directory / "bundle.json").write_bytes(b"{}")
         with self.assertRaisesRegex(EvidenceError, "Stored output SHA-256 mismatch"):
             verify(directory, self.root / "offline")
+
+    def test_outbound_route_monitoring_is_rejected(self):
+        outbound = bytearray(route("a", "upsert", PEERS["a"][2]))
+        outbound[7] |= 0x10
+        with self.assertRaisesRegex(EvidenceError, "Adj-RIB-Out"):
+            decode(route("a", "up") + outbound, RUN)
+
+    def test_journal_byte_budget_is_checked_during_decode(self):
+        with patch("routing_replay.bmp.MAX_JOURNAL_BYTES", 1):
+            with self.assertRaisesRegex(EvidenceError, "journal exceeds byte limit"):
+                decode(self.files["stream.bmp"], RUN)
+
+    def test_already_buffered_operation_cannot_witness_a_later_command(self):
+        self.frontiers["both-advertise"] = self.boundaries["both-advertise"]
+        with self.assertRaisesRegex(EvidenceError, "preceded command"):
+            seal(self.root / "artifact", self.files, RUN, self.boundaries,
+                 "172.30.251.2", self.frontiers)
+
+    def test_malformed_control_payloads_are_rejected(self):
+        samples = (bmp(4, bytes(3)), bmp(1, peer_header("a") + struct.pack("!I", 1)),
+                   bmp(3, LOCAL_PEER + bytes(8)))
+        for raw in samples:
+            with self.subTest(raw=raw), self.assertRaises(EvidenceError):
+                decode(raw, RUN)
+
+    def test_outbound_stream_cannot_pass_artifact_comparison(self):
+        stream = bytearray(self.files["stream.bmp"])
+        cursor = 0
+        while cursor < len(stream):
+            _, size, kind = struct.unpack_from("!BIB", stream, cursor)
+            if kind == 0:
+                stream[cursor + 7] |= 0x10
+            cursor += size
+        self.files["stream.bmp"] = stream
+        with self.assertRaisesRegex(EvidenceError, "Adj-RIB-Out"):
+            seal(self.root / "artifact", self.files, RUN, self.boundaries,
+                 "172.30.251.2", self.frontiers)

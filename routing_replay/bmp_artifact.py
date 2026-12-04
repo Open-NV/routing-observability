@@ -78,22 +78,27 @@ def compare(result, phase, snapshots):
     return reports
 
 
-def reproduce(raw_inputs, run_id, boundaries):
+def reproduce(raw_inputs, run_id, boundaries, frontiers):
     require(isinstance(run_id, str) and re.fullmatch("[a-f0-9]{32}", run_id), "Invalid capture identity")
     require(isinstance(boundaries, dict) and set(boundaries) == PHASES.keys(),
             "Missing or unexpected checkpoint boundary")
+    require(isinstance(frontiers, dict) and set(frontiers) == PHASES.keys()
+            and all(type(n) is int for n in frontiers.values()) and frontiers["baseline"] == 0,
+            "Missing or invalid pre-action byte positions")
     bundle, journal = decode(raw_inputs["stream.bmp"], run_id)
     outputs = {"bundle.json": json_bytes(bundle)}
+    require(len(outputs["bundle.json"]) <= MAX_BYTES, "Derived replay bundle exceeds 8 MiB")
     report = {}
     start = 0
     for phase in PHASES:
         boundary = boundaries[phase]
-        require(type(boundary) is int and boundary == next_boundary(journal, phase, start),
+        require(type(boundary) is int and boundary == next_boundary(journal, phase, start, frontiers[phase]),
                 f"Unverified BMP boundary for {phase}")
         request = request_at(run_id, journal, boundary)
         outputs[f"request-{phase}.json"] = json_bytes(request)
         result = replay(bundle, request)
-        report[phase] = {"cutoff": request["cutoff"], "state_sha256": result["manifest"]["state_sha256"],
+        report[phase] = {"cutoff": request["cutoff"], "pre_action_byte": frontiers[phase],
+                         "witness_end_byte": boundary, "state_sha256": result["manifest"]["state_sha256"],
                          "peers": compare(result, phase, raw_inputs)}
         start = boundary
     require(not any(end > start for end, _ in journal), "Extra BMP operations after final boundary")
@@ -109,18 +114,18 @@ def publish(directory, files):
         (directory / name).write_bytes(raw)
 
 
-def seal(directory, raw_inputs, run_id, boundaries, sender):
-    passed, outputs = reproduce(raw_inputs, run_id, boundaries)
+def seal(directory, raw_inputs, run_id, boundaries, sender, frontiers):
+    passed, outputs = reproduce(raw_inputs, run_id, boundaries, frontiers)
     manifest = {"version": 1, "run": run_id, "sender": sender, "connection": 1,
                 "versions": {"source": SOURCE_VERSION, "decoder": DECODER_VERSION, "receiver": RECEIVER_VERSION},
-                "boundaries": boundaries, "inputs": hashes(raw_inputs), "outputs": hashes(outputs)}
+                "boundaries": boundaries, "pre_action": frontiers, "inputs": hashes(raw_inputs), "outputs": hashes(outputs)}
     publish(directory, {**raw_inputs, **outputs, "manifest.json": json_bytes(manifest)})
     return passed
 
 
 def verify(directory, output_directory):
     manifest = parse(read_bytes(directory / "manifest.json"))
-    fields(manifest, ("version", "run", "sender", "connection", "versions", "boundaries", "inputs", "outputs"))
+    fields(manifest, ("version", "run", "sender", "connection", "versions", "boundaries", "pre_action", "inputs", "outputs"))
     require(type(manifest["version"]) is int and manifest["version"] == 1 and
             manifest["connection"] == 1, "Unsupported artifact version or connection count")
     expected = {"stream.bmp"} | {snapshot_name(phase, peer) for phase in PHASES for peer in PEERS}
@@ -131,7 +136,7 @@ def verify(directory, output_directory):
                                      "receiver": RECEIVER_VERSION}, "Unsupported evidence versions")
     raw_inputs = {name: read_bytes(directory / name) for name in expected}
     require(hashes(raw_inputs) == manifest["inputs"], "Artifact input SHA-256 mismatch")
-    passed, outputs = reproduce(raw_inputs, manifest["run"], manifest["boundaries"])
+    passed, outputs = reproduce(raw_inputs, manifest["run"], manifest["boundaries"], manifest["pre_action"])
     require(hashes(outputs) == manifest["outputs"], "Regenerated evidence differs from manifest")
     saved_outputs = {name: read_bytes(directory / name) for name in outputs}
     require(hashes(saved_outputs) == manifest["outputs"], "Stored output SHA-256 mismatch")

@@ -1,5 +1,6 @@
 """Decode bounded FRR IPv4 unicast BMP captures into Spec 001 journals."""
 import ipaddress
+import json
 import struct
 
 from .format import MAX_BYTES, digest, path_record, require
@@ -15,6 +16,8 @@ SOURCE_VERSION = "FRR 10.7.1 / BMP v3"
 DECODER_VERSION = "1"
 MAX_FRAME = 65535
 MAX_EVENTS = 10000
+# Leave room for the two partition headers, provenance and bundle envelope.
+MAX_JOURNAL_BYTES = MAX_BYTES - 16 * 1024
 
 
 class Reader:
@@ -93,7 +96,16 @@ def peer_for(header):
     raise ValueError(f"Unexpected BMP peer {address} AS {asn}")
 
 
-def check_peer_up(body):
+def check_tlvs(reader, count=None):
+    seen = 0
+    while reader:
+        reader.take(2)
+        reader.take(reader.integer(2))
+        seen += 1
+    require(count is None or seen == count, "Invalid BMP statistics count")
+
+
+def check_peer_up(body, *, local=False):
     # The pinned exporter includes both OPEN PDUs. Add-Path would make plain
     # IPv4 NLRI ambiguous, so reject it at capability negotiation.
     reader = Reader(body)
@@ -115,7 +127,7 @@ def check_peer_up(body):
             while capabilities:
                 code = capabilities.integer(1)
                 data = capabilities.take(capabilities.integer(1))
-                if code == 69:
+                if code == 69 and (data or not local):
                     require(len(data) > 0 and len(data) % 4 == 0, "Invalid BGP Add-Path capability")
                     for afi, safi, mode in struct.iter_unpack("!HBB", data):
                         require(1 <= mode <= 3, "Invalid BGP Add-Path mode")
@@ -124,6 +136,7 @@ def check_peer_up(body):
         modes.append(ipv4_mode)
     require(not ((modes[0] & 2 and modes[1] & 1) or (modes[1] & 2 and modes[0] & 1)),
             "Unsupported negotiated BGP Add-Path")
+    check_tlvs(reader)
 
 
 def decode(raw, run_id, *, allow_partial=False):
@@ -133,6 +146,7 @@ def decode(raw, run_id, *, allow_partial=False):
     completed = set()
     events, journal = [], []
     cursor = 0
+    journal_bytes = 0
     while cursor < len(raw):
         if len(raw) - cursor < 6 and allow_partial:
             break
@@ -147,6 +161,7 @@ def decode(raw, run_id, *, allow_partial=False):
         # FRR emits a local-instance Peer Up for its own router on connect.
         # Preserve the bytes but never treat that notification as a peer view.
         if kind == 3 and len(body) >= 42 and body[:34] == LOCAL_PEER:
+            check_peer_up(body[42:], local=True)
             cursor = end
             continue
         if kind in (0, 1, 2, 3):
@@ -159,9 +174,13 @@ def decode(raw, run_id, *, allow_partial=False):
                 check_peer_up(data)
                 pending.add(peer)
                 changes = [("sync_begin", {})]
+            elif kind == 1:
+                reader = Reader(data)
+                check_tlvs(reader, reader.integer(4))
             elif kind == 2:
                 raise ValueError(f"BGP session down for peer {peer}; qualification incomplete")
             elif kind == 0:
+                require(not body[1] & 0x10, "Unsupported BMP Adj-RIB-Out table stage")
                 require(peer in pending or peer in completed, "Route Monitoring before Peer Up")
                 changes = update(data, 2 if body[1] & 32 else 4)
             for index, (op, extra) in enumerate(changes):
@@ -175,9 +194,13 @@ def decode(raw, run_id, *, allow_partial=False):
                 require(len(events) < MAX_EVENTS, "BMP journal exceeds event limit")
                 event = {"capture": f"{run_id}:1:{cursor}:{index}", "partition": peer,
                          "offset": counts[peer], "epoch": 1, "op": op, **extra}
+                journal_bytes += len(json.dumps(event, ensure_ascii=False).encode()) + 1
+                require(journal_bytes <= MAX_JOURNAL_BYTES, "Expanded BMP journal exceeds byte limit")
                 events.append(event)
                 journal.append((end, event))
-        elif kind != 4:
+        elif kind == 4:
+            check_tlvs(Reader(body))
+        else:
             raise ValueError(f"Unsupported BMP message type {kind}; qualification incomplete")
         cursor = end
     partitions = []
@@ -192,7 +215,7 @@ def decode(raw, run_id, *, allow_partial=False):
     return {"sha256": digest(payload), "payload": payload}, journal
 
 
-def next_boundary(journal, phase, start):
+def next_boundary(journal, phase, start, pre_action):
     subsequent = ((end, event) for end, event in journal if end > start)
     if phase == "baseline":
         completed = set()
@@ -206,6 +229,8 @@ def next_boundary(journal, phase, start):
     if first is None:
         return None
     end, event = first
+    frame_start = int(event["capture"].rsplit(":", 2)[1])
+    require(start <= pre_action <= frame_start, f"BMP operation preceded command for {phase}")
     prefix = event.get("prefix") or event.get("path", {}).get("prefix")
     require((event["partition"], event["op"]) == PHASES[phase] and prefix == PREFIX,
             f"Unexpected BMP operation before {phase}: {event['partition']} {event['op']} {prefix}")
