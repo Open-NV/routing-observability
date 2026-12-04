@@ -19,6 +19,7 @@ CONSTITUTION_BLOB = "c41fbecc1ed2a1ee0ec52d22c7892c19d80b82d6"
 SPECIFICATIONS = {
     "001": (SPEC_PATH, SPEC_BLOB),
     "002": ("specs/002-containerlab-churn/spec.md", "cbfdca04886c8510ba0877d69a59e6d44982fc65"),
+    "003": ("specs/003-passive-bmp-replay/spec.md", "776d4f0c4bcb5e42fa87342acb188473ecc63700"),
 }
 ROLES = ("open-source-hygiene", "security", "technical")
 

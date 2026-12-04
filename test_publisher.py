@@ -71,6 +71,17 @@ class PublisherTests(unittest.TestCase):
         self.review["body"] = "I approve Spec 002 and the project constitution at head."
         self.assertEqual(["success"] * 4, [r["conclusion"] for r in self.result()])
 
+    def test_spec_three_requires_its_own_approval_and_receipts(self):
+        self.batch["spec_number"] = "003"
+        with self.assertRaisesRegex(ValueError, "normative"):
+            self.result()
+        for item in self.batch["reviews"]:
+            item["receipt"]["spec_blob"] = SPECIFICATIONS["003"][1]
+            item["digest"] = digest(item["receipt"])
+        self.assertEqual(self.result()[0]["conclusion"], "failure")
+        self.review["body"] = "I approve Spec 003 and the project constitution at head."
+        self.assertEqual(["success"] * 4, [r["conclusion"] for r in self.result()])
+
     def test_other_normative_changes_block_spec_approval(self):
         selected, _ = SPECIFICATIONS["002"]
         path, blob = SPECIFICATIONS["001"]
