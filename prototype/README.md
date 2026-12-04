@@ -41,7 +41,7 @@ matches the last ASN in a recorded AS sequence. **Anywhere in AS path**
 matches any ASN in that sequence. For path and origin filters, withdrawals
 are attributed to the preceding path only when that path was known with
 complete coverage. Filters keep the underlying replay cutoff, digest and
-capture coverage intact.
+capture coverage intact and record the selected ASN and match mode in the replay manifest.
 
 The timeline uses collector receipt time. Events received in the same read can
 share a timestamp. Event and checkpoint selection use the exact journal
@@ -100,9 +100,9 @@ postgres stop` or the ClickHouse equivalent. The volumes retain the data.
 ## Verify both profiles against the same capture
 
 Start both profiles and deploy a capture from the PostgreSQL dashboard. The
-parity command verifies the timing manifest and original BMP evidence,
-imports that exact history into ClickHouse, and compares metadata, history,
-FRR comparison and each replay cutoff through both HTTP APIs.
+parity command verifies the original BMP timing evidence or the saved OSPF
+LSDB and SPF snapshots, imports that exact history into ClickHouse, and
+compares metadata, history, FRR comparison and replay through both HTTP APIs.
 
 ```sh
 python3 -m prototype.check_profiles RUN_ID

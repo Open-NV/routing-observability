@@ -61,7 +61,8 @@ class PrototypeHistoryTests(unittest.TestCase):
         filtered = replay_at(doc, sequence=sequence, as_filter=scope)
         self.assertEqual({p["partition"] for p in filtered["paths"]}, {"a"})
         self.assertEqual(filtered["coverage"], full["coverage"])
-        self.assertEqual(filtered["manifest"], full["manifest"])
+        self.assertEqual(filtered["manifest"],
+                         {**full["manifest"], "filters": {"asn": 64513, "as_match": "peer"}})
 
     def test_path_and_origin_withdrawals_use_the_path_before_the_selected_range(self):
         doc = self.run

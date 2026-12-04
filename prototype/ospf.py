@@ -134,4 +134,5 @@ def replay_at(document, area, *, at=None, sequence=None):
     rows = [observed[key] for key in sorted(observed)] if observed is not None else []
     return {"at_ms": at, "sequence": sequence, "sampled_at_ms": times[sequence],
             "lsas": rows, "coverage": [{"area": area, "status": "sampled" if observed is not None else "uncovered"}],
-            "manifest": {"state_sha256": digest(rows), "scope": "sampled-ospfv2-router-lsa"}}
+            "manifest": {"state_sha256": digest(rows), "scope": "sampled-ospfv2-router-lsa",
+                         "area": area, "snapshot": samples[sequence]["phase"]}}

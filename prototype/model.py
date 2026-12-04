@@ -232,4 +232,6 @@ def replay_at(document, *, at=None, sequence=None, as_filter=None):
         peers = peer_asns(payload)
         result["paths"] = [path for path in result["paths"]
                            if as_filter.includes(peers[path["partition"]], path)]
+        result["manifest"]["filters"]["asn"] = as_filter.asn
+        result["manifest"]["filters"]["as_match"] = as_filter.match
     return {"at_ms": at, "sequence": sequence, **result}

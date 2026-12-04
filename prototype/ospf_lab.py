@@ -4,6 +4,7 @@ import subprocess
 import time
 
 from lab import run as lab
+from routing_replay.format import require
 
 from .ospf import AREAS, OBSERVER, PHASES, summarize, verify_sample
 
@@ -43,7 +44,11 @@ def checkpoint(phase, expected):
                       "neighbors": json.loads(lab.vty("obs", "show ip ospf neighbor json", deadline=deadline)),
                       "routes": json.loads(lab.vty("obs", "show ip ospf route json", deadline=deadline)),
                       "at_ms": time.time_ns() // 1_000_000}
-            verify_sample(sample, expected)
+            rows = verify_sample(sample, expected)
+            for area, (_, peer, _) in AREAS.items():
+                require(peer in rows[area][OBSERVER]["link_labels"] and
+                        OBSERVER in rows[area][peer]["link_labels"],
+                        f"Awaiting reciprocal Router-LSA links in area {area}")
             return sample
         except (ValueError, KeyError, subprocess.SubprocessError) as error:
             observed = str(error)

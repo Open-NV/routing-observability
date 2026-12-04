@@ -84,6 +84,9 @@ async function listRuns(preferred) {
     (item) => item.profile === byId("protocol").value,
   );
   const isOSPF = ospfView();
+  byId("protocolDescription").textContent = isOSPF
+    ? "Inspect link-state changes and observed Router-LSAs in each area."
+    : "Inspect BGP changes and replay the routes the observer had received.";
   byId("openDeploy").textContent = isOSPF
     ? "＋ Deploy OSPF lab"
     : "＋ Deploy BGP agent";
