@@ -145,7 +145,7 @@ def replay(doc, request):
             paths.extend(rows)
             coverage.append(status)
     scope = {k: v for k, v in request.items() if k not in ("cutoff", "generation", "prefix")}
-    manifest = {"scope": scope, "generation": payload["generation"], "cutoff": cutoffs,
+    manifest = {"scope": scope, "filters": {k: request[k] for k in ("prefix",) if k in request}, "generation": payload["generation"], "cutoff": cutoffs,
                 "bundle_sha256": doc["sha256"], "source_version": payload["source_version"],
                 "decoder_version": payload["decoder_version"], "reducer_version": "1",
                 "state_sha256": digest({"paths": paths, "coverage": coverage})}

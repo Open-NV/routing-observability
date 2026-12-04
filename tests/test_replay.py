@@ -83,6 +83,8 @@ class ReplayTests(unittest.TestCase):
         complete = replay(p, q)
         filtered = replay(p, {**q, "prefix":"203.0.113.0/24"})
         self.assertEqual(filtered["paths"], [])
+        self.assertEqual(filtered["manifest"]["filters"], {"prefix": "203.0.113.0/24"})
+        self.assertEqual(complete["manifest"]["filters"], {})
         self.assertEqual(filtered["coverage"], complete["coverage"])
         self.assertEqual(filtered["manifest"]["state_sha256"], complete["manifest"]["state_sha256"])
         c = complete["coverage"][0]
