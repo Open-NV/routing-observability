@@ -114,7 +114,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_api(self, path, query):
         if path == "/api/health":
-            self.json({"backend": STORE.name})
+            self.json({"backend": STORE.name, "fixture_tests": "not-run"})
         elif path == "/api/jobs":
             keys = {p.stem for p in (*STATUS.glob("*.json"), *PENDING.glob("*.json"))}
             jobs = [lookup_job(key) for key in keys]

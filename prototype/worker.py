@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -11,8 +12,8 @@ import time
 
 from lab import bmp_lab
 from lab import run as lab
-from routing_replay.bmp_artifact import read_bytes
-from .model import SPOOL, atomic_json, from_capture, inspect_job, read_json, run_id, validate_run
+from .evidence import seal_timed
+from .model import MAX_RUNS, SPOOL, atomic_json, inspect_job, read_json, run_id
 
 APP_LAB = Path("/opt/app/lab")
 PENDING = SPOOL / "pending"
@@ -38,12 +39,6 @@ def start_engine():
                                 "--storage-driver=vfs", "--iptables=false", "--ip6tables=false",
                                 "--ip-forward=false", "--ip-masq=false"])
 
-    def terminate(_signal, _frame):
-        process.terminate()
-        raise SystemExit(0)
-
-    signal.signal(signal.SIGTERM, terminate)
-    signal.signal(signal.SIGINT, terminate)
     for _ in range(60):
         if process.poll() is not None:
             raise RuntimeError("Nested Docker engine exited")
@@ -54,6 +49,7 @@ def start_engine():
         raise RuntimeError("Nested Docker engine did not become ready")
     archive_image("frr", "opennv-lab/frr:10.7.1")
     archive_image("python", RECEIVER_IMAGE)
+    return process
 
 
 def provision(work):
@@ -89,10 +85,7 @@ def record(job, work, evidence):
             raise RuntimeError("Replay did not match the independent FRR snapshots")
         timing = lab.run(["docker", "exec", bmp_lab.RECEIVER, "cat", "/capture/timing.tsv"],
                          timeout=5, capture_output=True).stdout
-        (evidence / "timing.tsv").write_bytes(timing)
-        document = from_capture(job, read_json(evidence / "bundle.json"), read_bytes(evidence / "stream.bmp"),
-                                timing, read_json(evidence / "manifest.json"), read_json(evidence / "report.json"))
-        atomic_json(evidence / "run.json", validate_run(document))
+        seal_timed(evidence, job, timing)
     finally:
         lab.run(["docker", "rm", "--force", bmp_lab.RECEIVER], check=False, capture_output=True)
         containerlab("destroy", work, check=False)
@@ -107,6 +100,8 @@ def run_job(path):
         if job["id"] != job_id:
             raise ValueError("Deployment ID differs from queue filename")
         if not target.is_dir():
+            if sum(1 for item in ARTIFACTS.iterdir() if not item.name.startswith("lab-")) >= MAX_RUNS:
+                raise ValueError("Capture capacity reached")
             atomic_json(result, {**job, "state": "running"})
             with tempfile.TemporaryDirectory(prefix="lab-", dir=ARTIFACTS) as temp:
                 root = Path(temp)
@@ -116,12 +111,27 @@ def run_job(path):
                 record(job, work, evidence)
                 evidence.rename(target)
         atomic_json(result, {**job, "state": "complete"})
-    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError, KeyError) as exc:
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError, KeyError, TypeError, AttributeError, RecursionError) as exc:
         print(f"Deployment {job_id}: {exc}", flush=True)
         atomic_json(result, {"id": job_id, "state": "failed",
                              "error": "Lab deployment or FRR verification failed. See the Compose lab logs."})
-    finally:
-        path.unlink(missing_ok=True)
+    # A shutdown propagates through this function and leaves the job queued.
+    path.unlink(missing_ok=True)
+
+
+def process_queue():
+    for path in sorted(PENDING.glob("*.json")):
+        try:
+            run_id(path.stem)
+            if not stat.S_ISREG(path.lstat().st_mode):
+                continue
+            run_job(path)
+        except (OSError, ValueError) as exc:
+            print(f"Skipped invalid queue entry: {type(exc).__name__}", flush=True)
+
+
+def terminate(_signal, _frame):
+    raise SystemExit(0)
 
 
 def main():
@@ -129,16 +139,17 @@ def main():
         path.mkdir(exist_ok=True)
     os.chown(PENDING, 65534, 65534)
     PENDING.chmod(0o700)
-    start_engine()
+    signal.signal(signal.SIGTERM, terminate)
+    signal.signal(signal.SIGINT, terminate)
+    process = start_engine()
     Path("/tmp/opennv-ready").touch()
-    while True:
-        for path in sorted(PENDING.glob("*.json")):
-            if len(path.stem) == 32:
-                try:
-                    run_job(path)
-                except ValueError:
-                    path.unlink(missing_ok=True)
-        time.sleep(0.4)
+    try:
+        while process.poll() is None:
+            process_queue()
+            time.sleep(0.4)
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
 
 
 if __name__ == "__main__":

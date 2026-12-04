@@ -54,6 +54,7 @@ remain in the profile's evidence volume. To export a run from PostgreSQL:
 ```sh
 docker compose -f compose.prototype.yml --profile postgres cp \
   web-postgres:/spool/artifacts/RUN_ID ./capture-RUN_ID
+python3 -m prototype.evidence ./capture-RUN_ID
 python3 -m routing_replay.bmp_artifact ./capture-RUN_ID /tmp/verified-RUN_ID
 ```
 
@@ -63,3 +64,19 @@ capture can also be inspected with the existing offline CLI.
 
 Stop a profile with `docker compose -f compose.prototype.yml --profile
 postgres stop` or the ClickHouse equivalent. The volumes retain the data.
+
+## Verify both profiles against the same capture
+
+Start both profiles and deploy a capture from the PostgreSQL dashboard. The
+parity command verifies the timing manifest and original BMP evidence,
+imports that exact history into ClickHouse, and compares metadata, history,
+FRR comparison and each replay cutoff through both HTTP APIs.
+
+```sh
+python3 -m prototype.check_profiles RUN_ID
+```
+
+A mismatch returns a failing exit status. The dashboard reports the selected
+run's FRR comparison separately from fixture-test status. Run the offline
+fixture suite from the repository root with
+`python3 -m unittest discover -s tests -q`.

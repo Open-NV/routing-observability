@@ -349,6 +349,10 @@ byId("next").addEventListener("click", () => {
   const health = await api("/api/health");
   byId("backend").textContent =
     health.backend === "postgres" ? "PostgreSQL" : "ClickHouse";
+  byId("fixtures").textContent =
+    health.fixture_tests === "not-run"
+      ? "Fixture tests · not run here"
+      : "Fixture test status unavailable";
   await listRuns();
   const { jobs } = await api("/api/jobs");
   const active = jobs.find((job) => !job.state || job.state === "running");

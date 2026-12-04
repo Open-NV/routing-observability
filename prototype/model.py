@@ -5,7 +5,7 @@ from pathlib import Path
 import time
 import uuid
 
-from routing_replay.bmp import PHASES, decode, request_at
+from routing_replay.bmp import PEERS, PHASES, decode, request_at
 from routing_replay.format import fields, require, unpack
 from routing_replay.replay import replay
 
@@ -61,7 +61,7 @@ def atomic_json(path, value):
         temp.unlink(missing_ok=True)
 
 
-def received_times(journal, timing):
+def received_times(journal, timing, stream_size):
     """Resolve frame ends to the time the receiver read their final bytes."""
     previous_offset = 0
     previous_time = 0
@@ -72,6 +72,7 @@ def received_times(journal, timing):
         previous_time = max(previous_time, ns)
         previous_offset = offset
         records.append((offset, previous_time // 1_000_000))
+    require(previous_offset == stream_size, "Receive timing does not cover exactly the saved BMP stream")
     samples = iter(records)
     end, at = 0, 0
     times = []
@@ -87,7 +88,7 @@ def received_times(journal, timing):
 def from_capture(job, bundle, raw, timing, manifest, report):
     decoded, journal = decode(raw, job["id"])
     require(bundle == decoded and report["passed"], "Capture failed verified FRR comparison")
-    events_ms = received_times(journal, timing)
+    events_ms = received_times(journal, timing, len(raw))
     marks = {}
     for phase in PHASES:
         end = manifest["boundaries"][phase]
@@ -110,14 +111,31 @@ def validate_run(document):
             "Run has no passing FRR comparison")
     require(isinstance(document["checkpoints"], dict) and set(document["checkpoints"]) == set(PHASES),
             "Run has missing or unexpected checkpoints")
-    offsets = dict.fromkeys((p["id"] for p in payload["partitions"]), 0)
+    comparisons = document["report"].get("checkpoints")
+    require(isinstance(comparisons, dict) and set(comparisons) == set(PHASES),
+            "Run has missing FRR comparisons")
+    require({part["id"] for part in payload["partitions"]} == set(PEERS), "Unexpected replay peers")
+    offsets = dict.fromkeys(PEERS, 0)
     marks = {}
+    previous = -1
     for phase in PHASES:
         mark = document["checkpoints"][phase]
         fields(mark, ("sequence", "at_ms", "cutoff"))
         index = mark["sequence"]
         require(type(index) is int and 0 <= index < len(events) and mark["at_ms"] == times[index],
                 "Invalid checkpoint observation time")
+        require(index > previous, "Checkpoints must follow capture order")
+        previous = index
+        comparison = comparisons[phase]
+        require(mark["cutoff"] == comparison["cutoff"], "Checkpoint cursor differs from FRR comparison")
+        peers = comparison["peers"]
+        require(set(peers) == set(PEERS) and all(
+            peer["passed"] is True and peer["scenario_matches"] is True
+            and peer["coverage"]["status"] == "complete"
+            and not (peer["missing"] or peer["extra"] or peer["attribute_differences"])
+            for peer in peers.values()), "Incomplete FRR comparisons")
+        require(replay_at(document, sequence=index)["manifest"]["state_sha256"] == comparison["state_sha256"],
+                "Checkpoint state digest differs from FRR comparison")
         marks[index] = mark["cutoff"]
     require(len(marks) == len(PHASES), "Checkpoints must identify distinct events")
     for index, event in enumerate(events):
