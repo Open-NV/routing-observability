@@ -39,12 +39,12 @@ def local_endpoint():
 endpoint = None
 
 
-def run(command, timeout=30, **options):
+def run(command, timeout=30, *, check=True, **options):
     if not endpoint or command[0] != "docker":
         raise RuntimeError("Missing pinned local Docker endpoint.")
     env = dict(os.environ, DOCKER_HOST=endpoint)
     env.pop("DOCKER_CONTEXT", None)
-    return subprocess.run(["docker", "--host", endpoint, *command[1:]], check=True,
+    return subprocess.run(["docker", "--host", endpoint, *command[1:]], check=check,
                           timeout=timeout, env=env, **options)
 
 
@@ -52,10 +52,13 @@ def output(command, timeout=30):
     return run(command, timeout=timeout, capture_output=True, text=True).stdout.strip()
 
 
-def vty(node, *commands, deadline=None):
+def vty(node, *commands, deadline=None, raw=False):
     args = [item for command in commands for item in ("-c", command)]
     timeout = 30 if deadline is None else max(0.01, min(30, deadline - time.monotonic()))
-    return output(ENGINE + ["docker", "exec", "clab-churn-" + node, "vtysh", *args], timeout)
+    command = ENGINE + ["docker", "exec", "clab-churn-" + node, "vtysh", *args]
+    if raw:
+        return run(command, timeout=timeout, capture_output=True).stdout
+    return output(command, timeout)
 
 
 def announce(node, enabled):
@@ -73,11 +76,13 @@ def checkpoint(label, advertisers):
     while time.monotonic() < deadline:
         try:
             peers = json.loads(vty("obs", "show bgp ipv4 unicast summary json", deadline=deadline))["peers"]
-            observed = {}
+            observed, snapshots = {}, {}
             ok = set(peers) == {address for address, _, _ in PEERS.values()}
             for node, (address, asn, baseline) in PEERS.items():
                 peer = peers.get(address, {})
-                routes = json.loads(vty("obs", f"show bgp ipv4 unicast neighbors {address} received-routes json", deadline=deadline))["receivedRoutes"]
+                snapshots[node] = vty("obs", f"show bgp ipv4 unicast neighbors {address} received-routes json",
+                                      deadline=deadline, raw=True)
+                routes = json.loads(snapshots[node])["receivedRoutes"]
                 expected = {baseline} | ({TEST_PREFIX} if node in advertisers else set())
                 observed[node] = {"session": peer.get("state"), "routes": sorted(routes)}
                 ok &= (peer.get("state") == "Established" and peer.get("remoteAs") == asn
@@ -85,7 +90,7 @@ def checkpoint(label, advertisers):
                        and all(route["path"] == str(asn) and route["nextHop"] == address for route in routes.values()))
             if ok:
                 print(json.dumps({"checkpoint": label, "observed": observed}, sort_keys=True), flush=True)
-                return
+                return snapshots
         except (KeyError, ValueError, subprocess.CalledProcessError) as exc:
             observed = {"waiting": str(exc), "diagnostic": str(getattr(exc, "stderr", "") or "")[:500]}
         time.sleep(max(0, min(1, deadline - time.monotonic())))
@@ -126,19 +131,26 @@ def preflight():
         raise RuntimeError("Docker Compose must support up --wait and --wait-timeout.")
 
 
-def up():
+def load_image(image):
+    image_id = output(["docker", "image", "inspect", image, "--format", "{{.Id}}"])
+    platform = output(["docker", "image", "inspect", image, "--format", "{{.Os}}/{{.Architecture}}"])
+    with tempfile.TemporaryFile() as archive:
+        run(["docker", "image", "save", "--platform", platform, image], stdout=archive, timeout=180)
+        archive.seek(0)
+        run(ENGINE + ["docker", "image", "load"], stdin=archive, timeout=180)
+    return image_id
+
+
+def up(*, bmp=False):
     preflight()
     if output(COMPOSE + ["ps", "-aq"]):
         raise RuntimeError("A lab runtime already exists. Use restore or down before a new deployment.")
     run(["docker", "pull", FRR], timeout=240)
     run(COMPOSE + ["up", "--build", "--wait", "--wait-timeout", "120"], timeout=600)
-    image_id = output(["docker", "image", "inspect", FRR, "--format", "{{.Id}}"])
-    platform = output(["docker", "image", "inspect", FRR, "--format", "{{.Os}}/{{.Architecture}}"])
-    with tempfile.TemporaryFile() as archive:
-        run(["docker", "image", "save", "--platform", platform, FRR], stdout=archive, timeout=180)
-        archive.seek(0)
-        run(ENGINE + ["docker", "image", "load"], stdin=archive, timeout=180)
+    image_id = load_image(FRR)
     run(ENGINE + ["docker", "image", "tag", image_id, "opennv-lab/frr:10.7.1"])
+    if bmp:
+        run(ENGINE + ["sed", "-i", '/^bgpd_options=/s/"$/ -M bmp"/', "configs/daemons"])
     run(ENGINE + ["containerlab", "deploy", "-t", "topology.clab.yml"], timeout=180)
     checkpoint("initial convergence", set())
 

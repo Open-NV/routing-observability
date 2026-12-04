@@ -49,3 +49,31 @@ docker compose -f lab/compose.yaml exec -T engine docker exec clab-churn-obs vty
 ```
 
 The [topology](topology.clab.yml) and [configuration files](configs/) define the lab. The [containerlab Linux node documentation](https://containerlab.dev/manual/kinds/linux/) and [FRR BGP manual](https://docs.frrouting.org/en/latest/bgp.html) describe the upstream tools.
+
+## Passive BMP prototype
+
+From the repository root, run the prototype against a fresh lab. Each capture
+and offline replay takes a new directory. Use the Docker and Python
+prerequisites above.
+
+```sh
+python3 -m lab.bmp_lab ./bmp-run
+python3 lab/run.py down
+python3 -m routing_replay.bmp_artifact ./bmp-run ./bmp-replayed
+python3 -m routing_replay ./bmp-replayed/bundle.json ./bmp-replayed/request-both-advertise.json
+```
+
+The receiver uses the isolated lab management network. It drops all
+capabilities, runs as an unprivileged user, and checks that the connection
+comes from the observer's lab address. The exporter sends pre-policy IPv4
+unicast monitoring from the observer. Each churn step waits for the expected
+next BMP route operation, then saves the observer's received-routes JSON for
+both peers. An unverified boundary fails capture or offline verification.
+
+The capture directory contains the original BMP bytes and FRR JSON,
+`manifest.json`, a Spec 001 bundle, one request per checkpoint and
+`report.json`. The report compares every peer's prefixes, next hops and ordered
+AS paths and shows coverage and state digests. Offline verification
+reproduces the derived files. If capture is interrupted, use `down` and start
+a fresh run. This prototype qualifies one healthy BMP connection. The Spec 003
+tasks track reconnect and replacement-baseline qualification.
