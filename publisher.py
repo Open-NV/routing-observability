@@ -75,6 +75,26 @@ def approved(review, revision, number):
                 f"I approve Spec {number} and the project constitution at {revision}.")
 
 
+def spec_review(read, batch):
+    number = int(batch["spec_pr"])
+    if batch.get("review_id") is not None:
+        return read(f"/pulls/{number}/reviews/{int(batch['review_id'])}")
+    # Resolve the newest substantive decision by the pinned owner at this
+    # revision. A dismissal or request for changes supersedes an earlier pass.
+    latest = None
+    page = 1
+    while True:
+        reviews = read(f"/pulls/{number}/reviews?per_page=100&page={page}")
+        for review in reviews:
+            if (review["user"]["id"] == OWNER_ID and review.get("commit_id") == batch["approved_commit"]
+                    and review.get("state") != "PENDING"):
+                latest = review
+        if len(reviews) < 100:
+            break
+        page += 1
+    return latest or {"html_url": f"https://github.com/{REPO}/pull/{number}/files"}
+
+
 def verdicts(pr, batch, review, same_files, run_url):
     base, head = pr["base"]["sha"], pr["head"]["sha"]
     require(pr["state"] == "open" and pr["base"]["ref"] == "main"
@@ -139,7 +159,7 @@ def publish(token):
                     "Unqualified spec or normative manifest")
             spec_path, spec_blob = SPECIFICATIONS[number]
             require(batch["spec_path"] == spec_path, "Unexpected normative path")
-            review = read(f"/pulls/{int(batch['spec_pr'])}/reviews/{int(batch['review_id'])}")
+            review = spec_review(read, batch)
             normative = {spec_path: spec_blob, ".specify/memory/constitution.md": CONSTITUTION_BLOB}
             trees = {ref: normative_entries(read("/git/trees/" + ref + "?recursive=1"))
                      for ref in {revision, pr["head"]["sha"], pr["base"]["sha"]}}
