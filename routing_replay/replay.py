@@ -45,6 +45,10 @@ class ViewState:
             self.staged = {}
             self.sync_interrupted = False
             return
+        if self.sync_interrupted and epoch > self.epoch:
+            # Capture loss can hide a session transition. Preserve uncertainty
+            # until a complete replacement baseline supplies positive evidence.
+            self.epoch = epoch
         require(epoch == self.epoch, "Event lacks a matching session epoch")
         if op == "loss":
             self.interrupt(offset, "capture_loss")

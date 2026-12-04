@@ -7,16 +7,46 @@
       "c": 12
     },
     "paths": [
-      [
-        "b",
-        "198.51.100.0/24",
-        false
-      ],
-      [
-        "c",
-        "192.0.2.0/24",
-        false
-      ]
+      {
+        "partition": "b",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.2",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "198.51.100.0/24",
+        "next_hop": "10.0.0.2",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      },
+      {
+        "partition": "c",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.3",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "192.0.2.0/24",
+        "next_hop": "10.0.0.3",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      }
     ],
     "coverage": [
       "complete",
@@ -32,11 +62,26 @@
       "c": 12
     },
     "paths": [
-      [
-        "c",
-        "192.0.2.0/24",
-        false
-      ]
+      {
+        "partition": "c",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.3",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "192.0.2.0/24",
+        "next_hop": "10.0.0.3",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      }
     ],
     "coverage": [
       "complete",
@@ -51,16 +96,46 @@
       "b": 10
     },
     "paths": [
-      [
-        "a",
-        "192.0.2.0/24",
-        true
-      ],
-      [
-        "b",
-        "198.51.100.0/24",
-        false
-      ]
+      {
+        "partition": "a",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "192.0.2.0/24",
+        "next_hop": "10.0.0.1",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": true
+      },
+      {
+        "partition": "b",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.2",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "198.51.100.0/24",
+        "next_hop": "10.0.0.2",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      }
     ],
     "coverage": [
       "incomplete",
@@ -74,16 +149,46 @@
       "b": 10
     },
     "paths": [
-      [
-        "a",
-        "192.0.2.0/24",
-        true
-      ],
-      [
-        "b",
-        "198.51.100.0/24",
-        false
-      ]
+      {
+        "partition": "a",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "192.0.2.0/24",
+        "next_hop": "10.0.0.1",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": true
+      },
+      {
+        "partition": "b",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.2",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "198.51.100.0/24",
+        "next_hop": "10.0.0.2",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      }
     ],
     "coverage": [
       "incomplete",
@@ -97,16 +202,46 @@
       "b": 10
     },
     "paths": [
-      [
-        "a",
-        "192.0.2.0/24",
-        true
-      ],
-      [
-        "b",
-        "198.51.100.0/24",
-        false
-      ]
+      {
+        "partition": "a",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "192.0.2.0/24",
+        "next_hop": "10.0.0.1",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": true
+      },
+      {
+        "partition": "b",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.2",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "198.51.100.0/24",
+        "next_hop": "10.0.0.2",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      }
     ],
     "coverage": [
       "incomplete",
@@ -120,16 +255,46 @@
       "b": 10
     },
     "paths": [
-      [
-        "a",
-        "192.0.2.0/24",
-        true
-      ],
-      [
-        "b",
-        "198.51.100.0/24",
-        false
-      ]
+      {
+        "partition": "a",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "192.0.2.0/24",
+        "next_hop": "10.0.0.1",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": true
+      },
+      {
+        "partition": "b",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.2",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "198.51.100.0/24",
+        "next_hop": "10.0.0.2",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      }
     ],
     "coverage": [
       "incomplete",
@@ -143,16 +308,46 @@
       "b": 10
     },
     "paths": [
-      [
-        "a",
-        "192.0.2.0/24",
-        true
-      ],
-      [
-        "b",
-        "198.51.100.0/24",
-        false
-      ]
+      {
+        "partition": "a",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "192.0.2.0/24",
+        "next_hop": "10.0.0.1",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": true
+      },
+      {
+        "partition": "b",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.2",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "198.51.100.0/24",
+        "next_hop": "10.0.0.2",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      }
     ],
     "coverage": [
       "incomplete",
@@ -166,11 +361,26 @@
       "b": 10
     },
     "paths": [
-      [
-        "b",
-        "198.51.100.0/24",
-        false
-      ]
+      {
+        "partition": "b",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.2",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "198.51.100.0/24",
+        "next_hop": "10.0.0.2",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      }
     ],
     "coverage": [
       "complete",
@@ -184,14 +394,82 @@
       "b": 10
     },
     "paths": [
-      [
-        "b",
-        "198.51.100.0/24",
-        false
-      ]
+      {
+        "partition": "b",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.2",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "198.51.100.0/24",
+        "next_hop": "10.0.0.2",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      }
     ],
     "coverage": [
       "incomplete",
+      "complete"
+    ]
+  },
+  {
+    "bundle": "observers",
+    "cutoff": {
+      "a": 10,
+      "d": 10
+    },
+    "paths": [
+      {
+        "partition": "a",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "192.0.2.0/24",
+        "next_hop": "10.0.0.1",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      },
+      {
+        "partition": "d",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-2",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "192.0.2.0/24",
+        "next_hop": "10.0.0.1",
+        "as_path": [
+          64512
+        ],
+        "epoch": 1,
+        "stale": false
+      }
+    ],
+    "coverage": [
+      "complete",
       "complete"
     ]
   },
@@ -202,11 +480,27 @@
       "d": 11
     },
     "paths": [
-      [
-        "d",
-        "192.0.2.0/24",
-        false
-      ]
+      {
+        "partition": "d",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-2",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "prefix": "192.0.2.0/24",
+        "next_hop": "10.0.0.9",
+        "as_path": [
+          64513,
+          64514
+        ],
+        "epoch": 1,
+        "stale": false
+      }
     ],
     "coverage": [
       "complete",

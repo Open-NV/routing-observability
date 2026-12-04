@@ -29,7 +29,7 @@ class ReplayTests(unittest.TestCase):
                 self.assertEqual(outputs[0], outputs[1])
                 self.assertEqual(outputs[1], outputs[2])
                 result = outputs[0]
-                self.assertEqual([[p["partition"], p["prefix"], p["stale"]] for p in result["paths"]], case["paths"])
+                self.assertEqual(result["paths"], case["paths"])
                 self.assertEqual([c["status"] for c in result["coverage"]], case["coverage"])
                 self.assertEqual(result["manifest"]["cutoff"], case["cutoff"])
                 self.assertEqual(result["manifest"]["bundle_sha256"], doc["sha256"])
@@ -152,3 +152,15 @@ class ReplayTests(unittest.TestCase):
                 proc = subprocess.run([sys.executable,"-m","routing_replay",file,FIX/"request.json"],capture_output=True)
                 self.assertEqual((proc.returncode,proc.stdout), (2,b""))
                 self.assertEqual(json.loads(proc.stderr)["error"], "invalid_evidence")
+
+    def test_gap_hides_epoch_transition(self):
+        p = load("resync")["payload"]
+        p["events"] = [event for event in p["events"] if event["offset"] != 12]
+        q = dict(tenant="demo", generation="g1", cutoff={"a":14,"b":10})
+        partial = replay(wrapped(p), q)
+        self.assertEqual([c["status"] for c in partial["coverage"]], ["incomplete","complete"])
+        self.assertEqual([(r["partition"],r["stale"],r["epoch"]) for r in partial["paths"]],
+                         [("a",True,1),("b",False,1)])
+        repaired = replay(wrapped(p), {**q,"cutoff":{"a":18,"b":10}})
+        self.assertEqual([c["status"] for c in repaired["coverage"]], ["complete","complete"])
+        self.assertEqual([r["partition"] for r in repaired["paths"]], ["b"])
