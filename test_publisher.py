@@ -1,5 +1,5 @@
 import unittest
-from publisher import REPO, ROLES, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, verdicts
+from publisher import REPO, ROLES, SPECIFICATIONS, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, normative_entries, verdicts
 
 
 class PublisherTests(unittest.TestCase):
@@ -59,3 +59,34 @@ class PublisherTests(unittest.TestCase):
         item["digest"] = digest(item["receipt"])
         with self.assertRaisesRegex(ValueError, "normative"):
             self.result()
+
+    def test_spec_two_requires_its_own_approval_and_receipts(self):
+        self.batch["spec_number"] = "002"
+        with self.assertRaisesRegex(ValueError, "normative"):
+            self.result()
+        for item in self.batch["reviews"]:
+            item["receipt"]["spec_blob"] = SPECIFICATIONS["002"][1]
+            item["digest"] = digest(item["receipt"])
+        self.assertEqual(self.result()[0]["conclusion"], "failure")
+        self.review["body"] = "I approve Spec 002 and the project constitution at head."
+        self.assertEqual(["success"] * 4, [r["conclusion"] for r in self.result()])
+
+    def test_other_normative_changes_block_spec_approval(self):
+        selected, _ = SPECIFICATIONS["002"]
+        path, blob = SPECIFICATIONS["001"]
+        entry = {"path": path, "mode":"100644", "sha":blob}
+        def inventory(*entries):
+            result = normative_entries({"tree":list(entries), "truncated":False})
+            result.pop(selected, None)
+            return result
+        before = inventory(entry)
+        self.assertEqual(before, inventory(entry, {**entry,"path":selected}))
+        for after in [inventory(), inventory({**entry,"sha":"changed"}), inventory({**entry,"path":"specs/renamed/spec.md"})]:
+            self.assertEqual("failure", self.result(before == after)[0]["conclusion"])
+        with self.assertRaises(ValueError):
+            normative_entries({"tree":[], "truncated":True})
+
+    def test_normative_paths_use_literal_git_mode_and_blob(self):
+        for path, blob in (SPECIFICATIONS["002"], (".specify/memory/constitution.md", CONSTITUTION_BLOB)):
+            inventory = normative_entries({"truncated":False, "tree":[{"path":path,"sha":blob,"mode":"120000"}]})
+            self.assertNotEqual(inventory[path], ("100644", blob))

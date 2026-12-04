@@ -2,7 +2,7 @@
 
 This control branch implements the approved project constitution's specification and three-agent merge gates. It runs independently of candidate branches and executes no candidate code. The GitHub App can write checks and read the routing-observability repository. Its private key is an environment secret restricted to this protected branch. Only the trusted coordinator may change that environment or merge control changes. Keep its intake machine and Codex session store isolated from untrusted checkouts and execution. Repository administrators are part of the trust boundary.
 
-The approved scope is Spec 001 at its pinned Git blob and the pinned constitution. Supporting a new or amended specification requires a reviewed change to its normative file manifest. The control program is licensed under [Apache-2.0](LICENSE).
+The publisher recognizes Spec 001 (offline replay) and Spec 002 (the isolated churn lab), each at its own pinned Git blob plus the pinned constitution. Each publication separately requires the human decision for the selected spec. Supporting a new or amended specification requires a reviewed change to its normative file manifest. The control program is licensed under [Apache-2.0](LICENSE).
 
 ## Submit a review batch
 

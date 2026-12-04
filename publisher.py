@@ -16,6 +16,10 @@ OWNER_ID = 42218163
 SPEC_PATH = "specs/001-observation-foundation/spec.md"
 SPEC_BLOB = "1faa0174c356076af43590e6024c5b8473fdaac6"
 CONSTITUTION_BLOB = "c41fbecc1ed2a1ee0ec52d22c7892c19d80b82d6"
+SPECIFICATIONS = {
+    "001": (SPEC_PATH, SPEC_BLOB),
+    "002": ("specs/002-containerlab-churn/spec.md", "cbfdca04886c8510ba0877d69a59e6d44982fc65"),
+}
 ROLES = ("open-source-hygiene", "security", "technical")
 
 
@@ -89,7 +93,7 @@ def verdicts(pr, batch, review, same_files, run_url):
         item = matches[0]
         receipt = item["receipt"]
         require(all(receipt.get(k) == v for k, v in context.items()), "Stale agent receipt")
-        require(receipt.get("spec_blob") == SPEC_BLOB and receipt.get("constitution_blob") == CONSTITUTION_BLOB,
+        require(receipt.get("spec_blob") == SPECIFICATIONS[batch["spec_number"]][1] and receipt.get("constitution_blob") == CONSTITUTION_BLOB,
                 "Verdict concerns a different normative revision")
         require(receipt["verdict"] in ("pass", "changes-requested") and
                 isinstance(receipt["evidence"], str) and receipt["evidence"].strip(), "Invalid verdict")
@@ -103,6 +107,12 @@ def verdicts(pr, batch, review, same_files, run_url):
 def digest(receipt):
     return hashlib.sha256(json.dumps(receipt, ensure_ascii=False, sort_keys=True,
                                      separators=(",", ":")).encode()).hexdigest()
+
+
+def normative_entries(tree):
+    require(tree["truncated"] is False, "Incomplete normative tree inventory")
+    return {entry["path"]: (entry["mode"], entry["sha"]) for entry in tree["tree"]
+            if re.fullmatch(r"specs/[^/]+/spec\.md", entry["path"]) or entry["path"] == ".specify/memory/constitution.md"}
 
 
 def publish(token):
@@ -125,13 +135,22 @@ def publish(token):
         require(pr["state"] == "open" and pr["base"]["ref"] == "main", "Unexpected production target")
         try:
             revision, number = batch["approved_commit"], batch["spec_number"]
-            require(re.fullmatch("[0-9a-f]{40}", revision) and number == "001"
-                    and batch["spec_path"] == SPEC_PATH, "Unqualified spec or normative manifest")
+            require(re.fullmatch("[0-9a-f]{40}", revision) and number in SPECIFICATIONS,
+                    "Unqualified spec or normative manifest")
+            spec_path, spec_blob = SPECIFICATIONS[number]
+            require(batch["spec_path"] == spec_path, "Unexpected normative path")
             review = read(f"/pulls/{int(batch['spec_pr'])}/reviews/{int(batch['review_id'])}")
-            normative = {SPEC_PATH: SPEC_BLOB, ".specify/memory/constitution.md": CONSTITUTION_BLOB}
-            same_files = all(read("/contents/" + path + "?ref=" + ref)["sha"] == blob
-                             for path, blob in normative.items() for ref in {revision, pr["head"]["sha"]})
-            results = verdicts(pr, batch, review, same_files, run_url)
+            normative = {spec_path: spec_blob, ".specify/memory/constitution.md": CONSTITUTION_BLOB}
+            trees = {ref: normative_entries(read("/git/trees/" + ref + "?recursive=1"))
+                     for ref in {revision, pr["head"]["sha"], pr["base"]["sha"]}}
+            same_files = all(trees[ref].get(path) == ("100644", blob)
+                             for path, blob in normative.items() for ref in (revision, pr["head"]["sha"]))
+            base_specs = trees[pr["base"]["sha"]].copy()
+            head_specs = trees[pr["head"]["sha"]].copy()
+            for path in normative:
+                base_specs.pop(path, None)
+                head_specs.pop(path, None)
+            results = verdicts(pr, batch, review, same_files and base_specs == head_specs, run_url)
         except (KeyError, TypeError, ValueError) as error:
             reason = f"Evidence validation failed ({type(error).__name__}). Inspect the protected review batch."
             results = [check(name, False, reason, run_url)
