@@ -1,5 +1,5 @@
 import unittest
-from publisher import REPO, ROLES, SPECIFICATIONS, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, normative_entries, verdicts
+from publisher import REPO, ROLES, SPECIFICATIONS, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, normative_entries, spec_review, verdicts
 
 
 class PublisherTests(unittest.TestCase):
@@ -90,3 +90,20 @@ class PublisherTests(unittest.TestCase):
         for path, blob in (SPECIFICATIONS["002"], (".specify/memory/constitution.md", CONSTITUTION_BLOB)):
             inventory = normative_entries({"truncated":False, "tree":[{"path":path,"sha":blob,"mode":"120000"}]})
             self.assertNotEqual(inventory[path], ("100644", blob))
+
+    def test_missing_owner_review_blocks_only_spec_and_later_resolves(self):
+        self.batch.update(spec_pr=4, review_id=None)
+        def outcomes(reviews):
+            decision = spec_review(lambda path: reviews, self.batch)
+            return [r["conclusion"] for r in verdicts(self.pr, self.batch, decision, True, "url")]
+        self.assertEqual(outcomes([]), ["failure", "success", "success", "success"])
+        self.assertEqual(outcomes([self.review]), ["success"] * 4)
+        self.assertEqual(outcomes([self.review, {**self.review, "state":"CHANGES_REQUESTED"}])[0], "failure")
+
+    def test_explicit_review_id_cannot_select_a_superseded_approval(self):
+        self.batch.update(spec_pr=4, review_id=11)
+        yes = {**self.review, "id":11}
+        no = {**yes, "id":12, "state":"CHANGES_REQUESTED"}
+        self.assertEqual(spec_review(lambda _: [yes], self.batch), yes)
+        decision = spec_review(lambda _: [yes, no], self.batch)
+        self.assertFalse(approved(decision, "head", "001"))
