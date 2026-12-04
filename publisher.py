@@ -71,14 +71,13 @@ def approved(review, revision, number):
     return (review.get("user", {}).get("id") == OWNER_ID
             and review.get("state") in ("APPROVED", "COMMENTED")
             and review.get("commit_id") == revision
-            and review.get("body", "").strip() ==
+            and (review.get("body") or "").strip() ==
                 f"I approve Spec {number} and the project constitution at {revision}.")
 
 
 def spec_review(read, batch):
     number = int(batch["spec_pr"])
-    if batch.get("review_id") is not None:
-        return read(f"/pulls/{number}/reviews/{int(batch['review_id'])}")
+    expected_id = batch.get("review_id")
     # Resolve the newest substantive decision by the pinned owner at this
     # revision. A dismissal or request for changes supersedes an earlier pass.
     latest = None
@@ -92,7 +91,9 @@ def spec_review(read, batch):
         if len(reviews) < 100:
             break
         page += 1
-    return latest or {"html_url": f"https://github.com/{REPO}/pull/{number}/files"}
+    if latest and (expected_id is None or latest["id"] == int(expected_id)):
+        return latest
+    return {"html_url": f"https://github.com/{REPO}/pull/{number}/files"}
 
 
 def verdicts(pr, batch, review, same_files, run_url):

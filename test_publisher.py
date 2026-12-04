@@ -99,3 +99,11 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(outcomes([]), ["failure", "success", "success", "success"])
         self.assertEqual(outcomes([self.review]), ["success"] * 4)
         self.assertEqual(outcomes([self.review, {**self.review, "state":"CHANGES_REQUESTED"}])[0], "failure")
+
+    def test_explicit_review_id_cannot_select_a_superseded_approval(self):
+        self.batch.update(spec_pr=4, review_id=11)
+        yes = {**self.review, "id":11}
+        no = {**yes, "id":12, "state":"CHANGES_REQUESTED"}
+        self.assertEqual(spec_review(lambda _: [yes], self.batch), yes)
+        decision = spec_review(lambda _: [yes, no], self.batch)
+        self.assertFalse(approved(decision, "head", "001"))
