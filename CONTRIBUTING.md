@@ -37,4 +37,4 @@ SPECIFY_FEATURE_DIRECTORY=specs/001-observation-foundation \
 git diff --check origin/main...HEAD
 ```
 
-The example selects the bootstrap feature explicitly. For another feature, substitute its spec directory. The path check prints the resolved specification. Product tests arrive with implementation. Record the exact commands and outcomes on each PR.
+The example selects the bootstrap feature explicitly. For another feature, substitute its spec directory. The path check prints the resolved specification. Run `python3 -m unittest discover -s tests -v` and the network-disabled acceptance command in README.md. Record the exact commands and outcomes on each PR.

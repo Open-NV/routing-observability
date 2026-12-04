@@ -1,0 +1,9 @@
+{
+  "tenant": "demo",
+  "generation": "g1",
+  "cutoff": {
+    "a": 11,
+    "b": 12,
+    "c": 12
+  }
+}
