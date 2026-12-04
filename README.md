@@ -2,9 +2,11 @@
 
 This control branch implements the approved project constitution's specification and three-agent merge gates. It runs independently of candidate branches and executes no candidate code. The GitHub App can write checks and read the routing-observability repository. Its private key is an environment secret restricted to this protected branch. Only the trusted coordinator may change that environment or merge control changes. Keep its intake machine and Codex session store isolated from untrusted checkouts and execution. Repository administrators are part of the trust boundary.
 
+The approved scope is Spec 001 at its pinned Git blob and the pinned constitution. Supporting a new or amended specification requires a reviewed change to its normative file manifest. The control program is licensed under [Apache-2.0](LICENSE).
+
 ## Submit a review batch
 
-Use the protected version of intake.py on the trusted coordinator. Supply the three independent reviewer session IDs and their common parent. Each reviewer's final output must be a JSON object with repository, pr, base, head, role, verdict and evidence. Intake reads completed role-specific sessions directly and records the canonical SHA-256 digest of each receipt.
+Use the protected version of intake.py on the trusted coordinator. Supply the three independent reviewer session IDs and their common parent. Each reviewer's final output must be a JSON object with repository, pr, base, head, spec_blob, constitution_blob, role, verdict and evidence. Intake reads completed role-specific sessions directly and records the canonical SHA-256 digest of each receipt.
 
 Prepare a JSON request with repository, pr, base, head, spec_pr, review_id, approved_commit, spec_number and spec_path. For the current owner, the GitHub decision text is “I approve Spec 001 and the project constitution at COMMIT.” Substitute the appropriate number and full SHA. The publisher checks the immutable account ID, review state, review commit and current blobs.
 
@@ -19,7 +21,7 @@ rm "$batch"
 gh run rerun "$run_id" -R Open-NV/routing-observability
 ```
 
-The workflow runs on protected control-branch updates and can be rerun after intake. It rechecks the control tip, candidate base/head, three separate sessions, evidence digests and the human decision. Any changes to normative spec text require human approval. Re-run publication if an approval is withdrawn or a finding changes. The coordinator must handle unavailable runs and publisher outages as pending. Reviews on new candidate commits require new evidence.
+The workflow runs on protected control-branch updates and can be rerun after intake. It rechecks the control tip, candidate base/head, three separate sessions, evidence digests and the human decision. Any changes to normative spec text require human approval. Disable any queued auto-merge before replacing evidence or revoking approval. Re-run publication if an approval is withdrawn or a finding changes. Compare check URLs to the current successful run before merging. An unavailable publisher cannot revoke already-posted checks. The coordinator must handle unavailable runs and publisher outages as pending. Reviews on new candidate commits require new evidence.
 
 ## Qualification and operation
 

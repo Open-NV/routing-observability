@@ -13,6 +13,9 @@ REPO = "Open-NV/routing-observability"
 ROOT = "/repos/" + REPO
 CONTROL = "opennv-publisher-control"
 OWNER_ID = 42218163
+SPEC_PATH = "specs/001-observation-foundation/spec.md"
+SPEC_BLOB = "1faa0174c356076af43590e6024c5b8473fdaac6"
+CONSTITUTION_BLOB = "c41fbecc1ed2a1ee0ec52d22c7892c19d80b82d6"
 ROLES = ("open-source-hygiene", "security", "technical")
 
 
@@ -86,6 +89,8 @@ def verdicts(pr, batch, review, same_files, run_url):
         item = matches[0]
         receipt = item["receipt"]
         require(all(receipt.get(k) == v for k, v in context.items()), "Stale agent receipt")
+        require(receipt.get("spec_blob") == SPEC_BLOB and receipt.get("constitution_blob") == CONSTITUTION_BLOB,
+                "Verdict concerns a different normative revision")
         require(receipt["verdict"] in ("pass", "changes-requested") and
                 isinstance(receipt["evidence"], str) and receipt["evidence"].strip(), "Invalid verdict")
         require(digest(receipt) == item["digest"], "Corrupt receipt")
@@ -120,13 +125,12 @@ def publish(token):
         require(pr["state"] == "open" and pr["base"]["ref"] == "main", "Unexpected production target")
         try:
             revision, number = batch["approved_commit"], batch["spec_number"]
-            require(re.fullmatch("[0-9a-f]{40}", revision) and re.fullmatch("[0-9]{3,}", number),
-                    "Invalid approval selector")
-            paths = [batch["spec_path"], ".specify/memory/constitution.md"]
-            require(re.fullmatch(r"specs/" + number + r"-[a-z0-9-]+/spec\.md", paths[0]), "Invalid spec path")
+            require(re.fullmatch("[0-9a-f]{40}", revision) and number == "001"
+                    and batch["spec_path"] == SPEC_PATH, "Unqualified spec or normative manifest")
             review = read(f"/pulls/{int(batch['spec_pr'])}/reviews/{int(batch['review_id'])}")
-            same_files = all(read("/contents/" + path + "?ref=" + revision)["sha"] ==
-                             read("/contents/" + path + "?ref=" + pr["head"]["sha"])["sha"] for path in paths)
+            normative = {SPEC_PATH: SPEC_BLOB, ".specify/memory/constitution.md": CONSTITUTION_BLOB}
+            same_files = all(read("/contents/" + path + "?ref=" + ref)["sha"] == blob
+                             for path, blob in normative.items() for ref in {revision, pr["head"]["sha"]})
             results = verdicts(pr, batch, review, same_files, run_url)
         except (KeyError, TypeError, ValueError) as error:
             reason = f"Evidence validation failed ({type(error).__name__}). Inspect the protected review batch."

@@ -1,5 +1,5 @@
 import unittest
-from publisher import REPO, ROLES, approved, digest, verdicts
+from publisher import REPO, ROLES, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, verdicts
 
 
 class PublisherTests(unittest.TestCase):
@@ -12,7 +12,7 @@ class PublisherTests(unittest.TestCase):
                        "body": "I approve Spec 001 and the project constitution at head.", "html_url": "url"}
         for role in ROLES:
             receipt = {k: self.batch[k] for k in ("pr", "repository", "base", "head")}
-            receipt.update(role=role, evidence="checked", verdict="pass")
+            receipt.update(spec_blob=SPEC_BLOB, constitution_blob=CONSTITUTION_BLOB, role=role, evidence="checked", verdict="pass")
             self.batch["reviews"].append({"session": role, "receipt": receipt, "digest": digest(receipt)})
 
     def result(self, same=True):
@@ -52,3 +52,10 @@ class PublisherTests(unittest.TestCase):
             self.result()
         item["digest"] = digest(item["receipt"])
         self.assertEqual("failure", self.result()[1]["conclusion"])
+
+    def test_receipt_for_another_normative_revision(self):
+        item = self.batch["reviews"][1]
+        item["receipt"]["spec_blob"] = "another-spec"
+        item["digest"] = digest(item["receipt"])
+        with self.assertRaisesRegex(ValueError, "normative"):
+            self.result()
