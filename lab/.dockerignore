@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!configs
+!configs/**
+!topology.clab.yml

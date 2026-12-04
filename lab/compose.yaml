@@ -1,0 +1,16 @@
+name: opennv-bgp-churn
+services:
+  engine:
+    build: .
+    privileged: true
+    network_mode: none
+    command: ["dockerd", "--host=unix:///var/run/docker.sock", "--storage-driver=vfs", "--iptables=false", "--ip6tables=false", "--ip-forward=false", "--ip-masq=false"]
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+    volumes:
+      - inner-docker:/var/lib/docker
+volumes:
+  inner-docker:
