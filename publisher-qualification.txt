@@ -1,1 +1,1 @@
-expected failure
+expected pass
