@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import shutil
 import signal
-import stat
 import subprocess
 import tarfile
 import tempfile
@@ -13,7 +12,7 @@ import time
 from lab import bmp_lab
 from lab import run as lab
 from .evidence import seal_timed
-from .model import MAX_RUNS, SPOOL, atomic_json, inspect_job, read_json, run_id
+from .model import MAX_RUNS, SPOOL, atomic_json, inspect_job, job_paths, read_json, run_id
 
 APP_LAB = Path("/opt/app/lab")
 PENDING = SPOOL / "pending"
@@ -120,11 +119,8 @@ def run_job(path):
 
 
 def process_queue():
-    for path in sorted(PENDING.glob("*.json")):
+    for path in sorted(job_paths(PENDING)):
         try:
-            run_id(path.stem)
-            if not stat.S_ISREG(path.lstat().st_mode):
-                continue
             run_job(path)
         except (OSError, ValueError) as exc:
             print(f"Skipped invalid queue entry: {type(exc).__name__}", flush=True)

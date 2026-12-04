@@ -13,7 +13,7 @@ configuration deployment, an activity bucket, a routing event and the
 two-peer overlap checkpoint on both dashboards. A shared capture returned
 identical results from both database profiles across 13 run, history, FRR
 comparison and replay requests. Both stacks retained earlier captured runs
-through web and lab container recreation. All 38 offline tests passed
+through web and lab container recreation. All 40 offline tests passed
 locally and with networking disabled.
 
 The profile parity command is `python3 -m prototype.check_profiles RUN_ID`.

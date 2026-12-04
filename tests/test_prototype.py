@@ -123,3 +123,39 @@ class WorkerQueueTests(unittest.TestCase):
             worker.process_queue()
         self.assertEqual(read_json(self.root / "status" / path.name)["state"], "complete")
         self.assertEqual(read_json(self.root / "status" / invalid.name)["state"], "failed")
+
+
+class ProfileBoundaryTests(unittest.TestCase):
+    def test_parity_refuses_two_connections_to_same_backend(self):
+        from prototype.check_profiles import compare
+        with patch("prototype.check_profiles.get", return_value={"backend": "postgres"}), \
+                patch("prototype.check_profiles.lab.local_endpoint") as endpoint, \
+                self.assertRaisesRegex(ValueError, "distinct PostgreSQL and ClickHouse"):
+            compare(8040, 8040, "0" * 32)
+        endpoint.assert_not_called()
+
+    def test_web_lists_and_enqueues_with_ignored_queue_entries(self):
+        from email.message import Message
+        from io import BytesIO
+        from unittest.mock import Mock
+        from prototype import server
+        with TemporaryDirectory() as temp:
+            pending = Path(temp) / "pending"
+            status = Path(temp) / "status"
+            pending.mkdir()
+            status.mkdir()
+            for number in range(3):
+                (pending / f"{number:032x}.json").mkdir()
+            handler = object.__new__(server.Handler)
+            handler.json = Mock()
+            with patch.multiple(server, PENDING=pending, STATUS=status):
+                handler.read_api("/api/jobs", {})
+                handler.json.assert_called_once_with({"jobs": []})
+                raw = b'{"label":"Lab","profile":"frr-bmp-ipv4","pace":1}'
+                handler.headers = Message()
+                handler.headers["Content-Type"] = "application/json"
+                handler.headers["Content-Length"] = str(len(raw))
+                handler.rfile = BytesIO(raw)
+                handler.connection = Mock()
+                handler.deploy("/api/jobs", "127.0.0.1:8040")
+                self.assertEqual(handler.json.call_args.args[1], 202)

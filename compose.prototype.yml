@@ -37,7 +37,12 @@ services:
     environment:
       POSTGRES_DB: observatory
       POSTGRES_USER: observatory
-      POSTGRES_PASSWORD: opennv-local-postgres
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        export POSTGRES_PASSWORD="$$(cat /proc/sys/kernel/random/uuid)"
+        exec /usr/local/bin/docker-entrypoint.sh postgres
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./prototype/postgres-init.sql:/docker-entrypoint-initdb.d/01-app.sql:ro

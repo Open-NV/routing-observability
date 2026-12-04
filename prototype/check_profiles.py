@@ -2,7 +2,6 @@
 import argparse
 import json
 from pathlib import Path
-import subprocess
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -23,6 +22,8 @@ def get(port, path, **params):
 
 
 def compare(pg_port, ch_port, identifier):
+    if get(pg_port, "/api/health").get("backend") != "postgres" or get(ch_port, "/api/health").get("backend") != "clickhouse":
+        raise ValueError("Use distinct PostgreSQL and ClickHouse dashboard endpoints")
     lab.endpoint = lab.local_endpoint()
     command = COMPOSE + ["--profile", "postgres", "exec", "-T", "web-postgres", "python", "-c",
                          "import json,sys; from pathlib import Path; from prototype.evidence import verify_timed; "

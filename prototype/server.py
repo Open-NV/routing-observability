@@ -6,7 +6,7 @@ import re
 from threading import Lock
 from urllib.parse import parse_qs, urlsplit
 
-from .model import (MAX_RUNS, SPOOL, atomic_json, event_history, json_bytes, make_job,
+from .model import (MAX_RUNS, SPOOL, atomic_json, event_history, job_paths, json_bytes, make_job,
                     metadata, read_json, replay_at, run_id)
 from .store import connect, put_verified
 
@@ -106,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
         self.connection.settimeout(10)
         job = make_job(json.loads(self.rfile.read(size)))
         with LOCK:
-            if sum(1 for _ in PENDING.glob("*.json")) >= 3 or sum(1 for _ in STATUS.glob("*.json")) >= MAX_RUNS:
+            if len(job_paths(PENDING)) >= 3 or len(job_paths(STATUS)) >= MAX_RUNS:
                 self.json({"error": "Deployment queue or saved-run limit reached."}, 409)
                 return
             atomic_json(PENDING / f"{job['id']}.json", job)
@@ -116,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             self.json({"backend": STORE.name, "fixture_tests": "not-run"})
         elif path == "/api/jobs":
-            keys = {p.stem for p in (*STATUS.glob("*.json"), *PENDING.glob("*.json"))}
+            keys = {p.stem for p in (*job_paths(STATUS), *job_paths(PENDING))}
             jobs = [lookup_job(key) for key in keys]
             self.json({"jobs": sorted(jobs, key=lambda job: job.get("created_ms", 0), reverse=True)})
         elif path.startswith("/api/jobs/"):
@@ -127,7 +127,7 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"state": "queued", **job})
         elif path == "/api/runs":
             known = {item["id"] for item in STORE.runs()}
-            for status in STATUS.glob("*.json"):
+            for status in job_paths(STATUS):
                 if status.stem not in known and read_json(status).get("state") == "complete":
                     get_run(run_id(status.stem))
             self.json({"runs": STORE.runs()})

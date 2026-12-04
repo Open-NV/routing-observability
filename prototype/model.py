@@ -1,6 +1,7 @@
 """Typed lab deployments and deterministic historical views."""
 import json
 import re
+import stat
 from pathlib import Path
 import time
 import uuid
@@ -34,6 +35,18 @@ def make_job(config):
 def run_id(value):
     require(isinstance(value, str) and re.fullmatch("[a-f0-9]{32}", value), "Invalid run ID")
     return value
+
+
+def job_paths(directory):
+    entries = []
+    for path in directory.glob("*.json"):
+        try:
+            run_id(path.stem)
+            if stat.S_ISREG(path.lstat().st_mode):
+                entries.append(path)
+        except (OSError, ValueError):
+            continue
+    return entries
 
 
 def inspect_job(job):

@@ -2,7 +2,6 @@
 import argparse
 import hashlib
 from pathlib import Path
-import tempfile
 import sys
 
 from routing_replay.bmp_artifact import read_bytes, verify as verify_bmp
@@ -41,8 +40,7 @@ def seal_timed(directory, job, timing):
 def verify_timed(directory):
     require(read_json(directory / "prototype-manifest.json") == checksum_manifest(directory),
             "Timed evidence SHA-256 mismatch")
-    with tempfile.TemporaryDirectory() as temp:
-        require(verify_bmp(directory, Path(temp) / "replay"), "BMP evidence did not match FRR")
+    require(verify_bmp(directory), "BMP evidence did not match FRR")
     document = read_json(directory / "run.json")
     require(document == rebuild(directory, document["job"], read_bytes(directory / "timing.tsv")),
             "Timed evidence disagrees with the BMP capture")
