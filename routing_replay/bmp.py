@@ -139,7 +139,7 @@ def check_peer_up(body, *, local=False):
     check_tlvs(reader)
 
 
-def decode(raw, run_id, *, allow_partial=False):
+def decode(raw, run_id, *, allow_partial=False, connection=1):
     require(len(raw) <= MAX_BYTES, "BMP stream exceeds 8 MiB")
     counts = dict.fromkeys(PEERS, 0)
     pending = set()
@@ -192,8 +192,8 @@ def decode(raw, run_id, *, allow_partial=False):
                     op = "sync_row"
                 counts[peer] += 1
                 require(len(events) < MAX_EVENTS, "BMP journal exceeds event limit")
-                event = {"capture": f"{run_id}:1:{cursor}:{index}", "partition": peer,
-                         "offset": counts[peer], "epoch": 1, "op": op, **extra}
+                event = {"capture": f"{run_id}:{connection}:{cursor}:{index}", "partition": peer,
+                         "offset": counts[peer], "epoch": connection, "op": op, **extra}
                 journal_bytes += len(json.dumps(event, ensure_ascii=False).encode()) + 1
                 require(journal_bytes <= MAX_JOURNAL_BYTES, "Expanded BMP journal exceeds byte limit")
                 events.append(event)

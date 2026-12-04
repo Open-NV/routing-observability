@@ -13,11 +13,11 @@
 
 ## Gap qualification
 
-- [ ] T006 [US3] Capture interrupted and replacement connections, preserve stale coverage and test recovery against FRR. BMP-06, SC-03.
+- [x] T006 [US3] Capture interrupted and replacement connections, preserve stale coverage and test recovery against FRR. BMP-06, SC-03.
 
 ## Prototype evidence
 
 - SC-01 passed twice. Both fresh Docker Desktop Linux arm64 containerlab runs matched ten out of ten independent FRR peer/checkpoint references.
 - SC-02 passed. After teardown, two conversions of the second saved stream inside a network-disabled container produced byte-identical bundle, requests and comparison report. The existing replay CLI returned the churn prefix via A and B at the overlap checkpoint.
 - SC-04 passed. Unit tests reject altered raw bytes and missing or incorrect boundaries. An intact reference with one changed next hop reports both values and fails comparison.
-- SC-03 is open under T006. The prototype rejects an interrupted observation instead of producing a passing comparison. Multi-connection evidence, a replayable stale interval and replacement-baseline qualification are follow-up work.
+- SC-03 passed in the live isolated lab. FRR kept both BGP sessions Established with unchanged connection counters. The churn prefix moved from A to B during the BMP outage. Offline replay retained the stale pre-gap view during the outage and the interrupted dump. The final connection restored each peer at its own End-of-RIB, then matched both FRR snapshots while keeping the historical gap queryable.

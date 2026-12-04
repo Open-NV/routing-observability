@@ -70,12 +70,13 @@ def announce(node, enabled):
             statement if enabled else "no " + statement)
 
 
-def checkpoint(label, advertisers):
+def checkpoint(label, advertisers, *, include_summary=False):
     deadline = time.monotonic() + 60
     observed = {}
     while time.monotonic() < deadline:
         try:
-            peers = json.loads(vty("obs", "show bgp ipv4 unicast summary json", deadline=deadline))["peers"]
+            summary = vty("obs", "show bgp ipv4 unicast summary json", deadline=deadline, raw=True)
+            peers = json.loads(summary)["peers"]
             observed, snapshots = {}, {}
             ok = set(peers) == {address for address, _, _ in PEERS.values()}
             for node, (address, asn, baseline) in PEERS.items():
@@ -90,7 +91,7 @@ def checkpoint(label, advertisers):
                        and all(route["path"] == str(asn) and route["nextHop"] == address for route in routes.values()))
             if ok:
                 print(json.dumps({"checkpoint": label, "observed": observed}, sort_keys=True), flush=True)
-                return snapshots
+                return {**snapshots, "summary": summary} if include_summary else snapshots
         except (KeyError, ValueError, subprocess.CalledProcessError) as exc:
             observed = {"waiting": str(exc), "diagnostic": str(getattr(exc, "stderr", "") or "")[:500]}
         time.sleep(max(0, min(1, deadline - time.monotonic())))
@@ -151,6 +152,10 @@ def up(*, bmp=False):
     run(ENGINE + ["docker", "image", "tag", image_id, "opennv-lab/frr:10.7.1"])
     if bmp:
         run(ENGINE + ["sed", "-i", '/^bgpd_options=/s/"$/ -M bmp"/', "configs/daemons"])
+        # Let the advertisers initiate the peering. A simultaneous TCP open
+        # can leave the pinned exporter without one of the real BGP OPENs.
+        run(ENGINE + ["sed", "-i", "-E", r"s/^ neighbor ([0-9.]+) remote-as [0-9]+$/&\n neighbor \1 passive/",
+                      "configs/obs.conf"])
     run(ENGINE + ["containerlab", "deploy", "-t", "topology.clab.yml"], timeout=180)
     checkpoint("initial convergence", set())
 

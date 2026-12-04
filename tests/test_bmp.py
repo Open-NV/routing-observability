@@ -7,8 +7,9 @@ import unittest
 from unittest.mock import patch
 
 from routing_replay.bmp import LOCAL_PEER, PEERS, PHASES, PREFIX, check_peer_up, decode, next_boundary
-from routing_replay.bmp_artifact import ADVERTISERS, json_bytes, seal, snapshot_name, verify
+from routing_replay.bmp_artifact import ADVERTISERS, GAP_ADVERTISERS, json_bytes, seal, snapshot_name, verify
 from routing_replay.format import EvidenceError
+from routing_replay.replay import replay
 
 RUN = "0" * 32
 
@@ -167,3 +168,90 @@ class BMPTests(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceError, "Adj-RIB-Out"):
             seal(self.root / "artifact", self.files, RUN, self.boundaries,
                  "172.30.251.2", self.frontiers)
+
+
+def gap_fixture():
+    rows = {peer: route(peer, "upsert", baseline) for peer, (_, _, baseline) in PEERS.items()}
+    initial = b"".join(route(peer, "up") + rows[peer] + route(peer, "eor") for peer in PEERS)
+    first = initial + route("a", "upsert", PREFIX)
+    partial = route("b", "up") + route("b", "upsert", PREFIX)
+    replacement = (route("a", "up") + route("b", "up") + rows["a"] + rows["b"]
+                   + route("b", "upsert", PREFIX) + route("a", "eor") + route("b", "eor"))
+    inputs = {"stream-1.bmp": first, "stream-2.bmp": partial, "stream-3.bmp": replacement,
+              "closed-1.json": json_bytes({"reason": "requested-disconnect", "bytes": len(first)}),
+              "closed-2.json": json_bytes({"reason": "first-route-frame", "bytes": len(partial)})}
+    for phase, advertisers in GAP_ADVERTISERS.items():
+        sessions = {}
+        for peer, (address, asn, baseline) in PEERS.items():
+            paths = {baseline, PREFIX} if peer in advertisers else {baseline}
+            inputs[snapshot_name(phase, peer)] = json_bytes({"receivedRoutes": {
+                prefix: {"nextHop": address, "path": str(asn)} for prefix in paths}})
+            sessions[address] = {"state": "Established", "remoteAs": asn, "pfxSnt": 0,
+                                 "connectionsEstablished": 1, "connectionsDropped": 0}
+        inputs[snapshot_name(phase, "summary")] = json_bytes({"peers": sessions})
+    return inputs, {"before-gap": len(first), "recovered": len(replacement)}, {"a-announces": len(initial)}
+
+
+class BMPGapTests(unittest.TestCase):
+    def setUp(self):
+        self.files, self.boundaries, self.frontiers = gap_fixture()
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+    def seal(self):
+        return seal(self.root / "artifact", self.files, RUN, self.boundaries,
+                    "172.30.251.2", self.frontiers, gap=True)
+
+    def test_offline_gap_recovery_preserves_stale_paths_until_per_peer_eor(self):
+        self.assertTrue(self.seal())
+        self.assertTrue(verify(self.root / "artifact", self.root / "offline"))
+        directory = self.root / "offline"
+        bundle = json.loads((directory / "bundle.json").read_text())
+
+        def result(phase):
+            return replay(bundle, json.loads((directory / f"request-{phase}.json").read_text()))
+
+        for phase in ("during-gap", "partial-dump", "first-peer-resynced", "recovered"):
+            output = result(phase)
+            churn = [(p["partition"], p["stale"]) for p in output["paths"] if p["prefix"] == PREFIX]
+            statuses = [(c["partition"], c["status"]) for c in output["coverage"]]
+            if phase in ("during-gap", "partial-dump"):
+                self.assertEqual(churn, [("a", True)])
+                self.assertEqual(statuses, [("a", "incomplete"), ("b", "incomplete")])
+            elif phase == "first-peer-resynced":
+                self.assertEqual(churn, [])
+                self.assertEqual(statuses, [("a", "complete"), ("b", "incomplete")])
+            else:
+                self.assertEqual(churn, [("b", False)])
+                self.assertEqual(statuses, [("a", "complete"), ("b", "complete")])
+                for scope in output["coverage"]:
+                    self.assertTrue(any(i["reason"] == "capture_loss" and i["end"] is not None
+                                        for i in scope["intervals"]))
+
+    def test_incomplete_final_dump_cannot_qualify(self):
+        raw = self.files["stream-3.bmp"][:-len(route("b", "eor"))]
+        self.files["stream-3.bmp"] = raw
+        self.boundaries["recovered"] = len(raw)
+        with self.assertRaisesRegex(EvidenceError, "Unverified recovery"):
+            self.seal()
+
+    def test_partial_stream_requires_matching_receiver_close_record(self):
+        self.files["closed-2.json"] = json_bytes({"reason": "first-route-frame", "bytes": 0})
+        with self.assertRaisesRegex(EvidenceError, "Unverified BMP connection 2 closure"):
+            self.seal()
+
+    def test_recovered_paths_must_match_independent_frr_snapshot(self):
+        name = snapshot_name("recovered", "b")
+        value = json.loads(self.files[name])
+        value["receivedRoutes"][PREFIX]["nextHop"] = "10.77.2.3"
+        self.files[name] = json_bytes(value)
+        self.assertFalse(self.seal())
+
+    def test_bgp_peer_reset_invalidates_gap_qualification(self):
+        name = snapshot_name("during-gap", "summary")
+        snapshot = json.loads(self.files[name])
+        snapshot["peers"][PEERS["a"][0]]["connectionsDropped"] += 1
+        self.files[name] = json_bytes(snapshot)
+        with self.assertRaisesRegex(EvidenceError, "BGP session changed"):
+            self.seal()

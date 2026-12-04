@@ -17,7 +17,7 @@ Python 3.11 standard library, existing pinned FRR and containerlab, and the pinn
 
 1. Live healthy-stream prototype. Capture one BMP connection and wait for both peer dumps. Gate each churn action on the next BMP route operation, record its raw byte cutoff, then save FRR's original per-peer JSON.
 2. Decode and compare offline. Produce the existing replay schema and verify all ten peer/checkpoint results. Validate artifact hashes before using inputs.
-3. Complete disconnect and replacement-baseline qualification. Run another fresh lab instance and negative acceptance cases. Record open work explicitly.
+3. Capture a deliberate TCP close, interrupt the first replacement dump after its first Route Monitoring frame, and qualify per-peer recovery after each End-of-RIB. Run another fresh lab instance and negative acceptance cases. Record open work explicitly.
 
 ## Project structure
 

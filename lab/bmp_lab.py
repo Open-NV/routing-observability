@@ -9,7 +9,7 @@ import uuid
 
 from lab import run as lab
 from routing_replay.bmp import PHASES, decode, next_boundary
-from routing_replay.bmp_artifact import ADVERTISERS, seal, snapshot_name
+from routing_replay.bmp_artifact import ADVERTISERS, GAP_ADVERTISERS, seal, snapshot_name
 
 PYTHON = "python:3.11-alpine@sha256:7fbad8e4652eae0186429a6f26cf5b23e27e8c6fd7ac4d0cfd7a6988cdeea1e1"
 DOCKER = lab.ENGINE + ["docker"]
@@ -23,21 +23,19 @@ def network_ip(node):
         "inspect", "--format", '{{(index .NetworkSettings.Networks "churn-mgmt").IPAddress}}', node])))
 
 
-def start_receiver():
-    lab.run(["docker", "pull", PYTHON], timeout=240)
-    image = lab.load_image(PYTHON)
-    sender = network_ip(OBSERVER)
+def start_receiver(image, sender, *, interrupt_dump=False):
     lab.run(DOCKER + ["run", "-d", "--name", RECEIVER, "--network", NETWORK,
                      "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
                      "--user", "65534:65534", "--pids-limit", "32", "--memory", "64m",
                      "--tmpfs", "/capture:rw,noexec,nosuid,nodev,size=9m,uid=65534,gid=65534",
                      "--mount", "type=bind,source=/opt/lab/bmp_collect.py,dst=/receiver.py,readonly",
-                     image, "python", "-B", "/receiver.py", sender])
+                     image, "python", "-B", "/receiver.py", sender,
+                     *(["interrupt-dump"] if interrupt_dump else [])])
     for _ in range(50):
         ready = lab.run(DOCKER + ["exec", RECEIVER, "test", "-f", "/capture/ready"],
                         timeout=5, check=False, capture_output=True)
         if ready.returncode == 0:
-            return sender
+            return
         time.sleep(0.1)
     raise RuntimeError("BMP receiver failed to start")
 
@@ -66,26 +64,93 @@ def wait_boundary(run_id, phase, start, pre_action):
     raise RuntimeError(f"No verified BMP boundary for {phase}")
 
 
-def capture(destination):
+def configure_exporter():
+    lab.vty("obs", "configure terminal", "router bgp 64512", "bmp targets lab",
+            f"bmp connect {network_ip(RECEIVER)} port 11019 min-retry 500 max-retry 5000",
+            "bmp monitor ipv4 unicast pre-policy")
+
+
+def disconnect_exporter():
+    lab.vty("obs", "configure terminal", "router bgp 64512", "no bmp targets lab")
+    lab.run(DOCKER + ["rm", "--force", RECEIVER])
+
+
+def closed_marker():
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        result = lab.run(DOCKER + ["exec", RECEIVER, "cat", "/capture/closed.json"],
+                         timeout=5, capture_output=True, check=False)
+        if result.returncode == 0:
+            return result.stdout
+        capture_bytes()  # Report an exited receiver immediately.
+        time.sleep(0.15)
+    raise RuntimeError("No BMP receiver closure evidence")
+
+
+def announce_with_frontier(run_id, start, phase):
+    before = capture_bytes()
+    _, journal = decode(before, run_id, allow_partial=True)
+    if any(end > start for end, _ in journal):
+        raise RuntimeError(f"Unexpected BMP operation before issuing {phase}")
+    peer, operation = PHASES[phase]
+    lab.announce(peer, operation == "upsert")
+    return len(before)
+
+
+def gap_capture(destination, image, sender, run_id):
+    raw = {}
+
+    def snapshot(phase):
+        for peer, value in lab.checkpoint(phase, GAP_ADVERTISERS[phase], include_summary=True).items():
+            raw[snapshot_name(phase, peer)] = value
+
+    baseline = wait_boundary(run_id, "baseline", 0, 0)
+    pre_action = announce_with_frontier(run_id, baseline, "a-announces")
+    before_gap = wait_boundary(run_id, "a-announces", baseline, pre_action)
+    snapshot("before-gap")
+    lab.run(DOCKER + ["kill", "--signal", "USR1", RECEIVER])
+    raw["closed-1.json"] = closed_marker()
+    raw["stream-1.bmp"] = capture_bytes()
+    disconnect_exporter()
+
+    lab.announce("a", False)
+    lab.announce("b", True)
+    snapshot("during-gap")
+
+    start_receiver(image, sender, interrupt_dump=True)
+    configure_exporter()
+    raw["closed-2.json"] = closed_marker()
+    raw["stream-2.bmp"] = capture_bytes()
+    snapshot("partial-dump")
+    disconnect_exporter()
+
+    start_receiver(image, sender)
+    configure_exporter()
+    recovered = wait_boundary(run_id, "baseline", 0, 0)
+    snapshot("recovered")
+    raw["stream-3.bmp"] = capture_bytes()
+    return seal(destination, raw, run_id, {"before-gap": before_gap, "recovered": recovered},
+                sender, {"a-announces": pre_action}, gap=True)
+
+
+def capture(destination, *, gap=False):
     if destination.exists() or destination.is_symlink():
         raise RuntimeError("Choose a new artifact directory")
     lab.endpoint = lab.local_endpoint()
     lab.up(bmp=True)
-    sender = start_receiver()
-    lab.vty("obs", "configure terminal", "router bgp 64512", "bmp targets lab",
-            f"bmp connect {network_ip(RECEIVER)} port 11019 min-retry 500 max-retry 5000", "bmp monitor ipv4 unicast pre-policy")
+    lab.run(["docker", "pull", PYTHON], timeout=240)
+    image = lab.load_image(PYTHON)
+    sender = network_ip(OBSERVER)
+    start_receiver(image, sender)
+    configure_exporter()
     run_id = uuid.uuid4().hex
+    if gap:
+        return gap_capture(destination, image, sender, run_id)
     raw_inputs, boundaries, frontiers = {}, {}, {"baseline": 0}
     start = 0
     for phase, change in PHASES.items():
         if change:
-            peer, operation = change
-            before = capture_bytes()
-            _, journal = decode(before, run_id, allow_partial=True)
-            if any(end > start for end, _ in journal):
-                raise RuntimeError(f"Unexpected BMP operation before issuing {phase}")
-            frontiers[phase] = len(before)
-            lab.announce(peer, operation == "upsert")
+            frontiers[phase] = announce_with_frontier(run_id, start, phase)
         start = boundaries[phase] = wait_boundary(run_id, phase, start, frontiers[phase])
         for peer, snapshot in lab.checkpoint(phase, ADVERTISERS[phase]).items():
             raw_inputs[snapshot_name(phase, peer)] = snapshot
@@ -96,9 +161,10 @@ def capture(destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--gap", action="store_true", help="qualify BMP loss and resynchronization")
     args = parser.parse_args()
     try:
-        return 0 if capture(args.destination) else 1
+        return 0 if capture(args.destination, gap=args.gap) else 1
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"BMP capture failed: {exc}", file=sys.stderr)
         if getattr(exc, "stderr", None):
