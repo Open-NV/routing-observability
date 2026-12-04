@@ -109,6 +109,12 @@ def digest(receipt):
                                      separators=(",", ":")).encode()).hexdigest()
 
 
+def other_specs(tree, selected_path):
+    require(tree["truncated"] is False, "Incomplete normative tree inventory")
+    return {entry["path"]: (entry["mode"], entry["sha"]) for entry in tree["tree"]
+            if re.fullmatch(r"specs/[^/]+/spec\.md", entry["path"]) and entry["path"] != selected_path}
+
+
 def publish(token):
     read = lambda path: api(ROOT + path, token)
     require(read("/git/ref/heads/" + CONTROL)["object"]["sha"] == os.environ["GITHUB_SHA"],
@@ -137,7 +143,9 @@ def publish(token):
             normative = {spec_path: spec_blob, ".specify/memory/constitution.md": CONSTITUTION_BLOB}
             same_files = all(read("/contents/" + path + "?ref=" + ref)["sha"] == blob
                              for path, blob in normative.items() for ref in {revision, pr["head"]["sha"]})
-            results = verdicts(pr, batch, review, same_files, run_url)
+            base_specs, head_specs = (other_specs(read("/git/trees/" + pr[side]["sha"] + "?recursive=1"),
+                                                 spec_path) for side in ("base", "head"))
+            results = verdicts(pr, batch, review, same_files and base_specs == head_specs, run_url)
         except (KeyError, TypeError, ValueError) as error:
             reason = f"Evidence validation failed ({type(error).__name__}). Inspect the protected review batch."
             results = [check(name, False, reason, run_url)

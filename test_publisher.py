@@ -1,5 +1,5 @@
 import unittest
-from publisher import REPO, ROLES, SPECIFICATIONS, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, verdicts
+from publisher import REPO, ROLES, SPECIFICATIONS, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, other_specs, verdicts
 
 
 class PublisherTests(unittest.TestCase):
@@ -70,3 +70,16 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(self.result()[0]["conclusion"], "failure")
         self.review["body"] = "I approve Spec 002 and the project constitution at head."
         self.assertEqual(["success"] * 4, [r["conclusion"] for r in self.result()])
+
+    def test_other_normative_changes_block_spec_approval(self):
+        selected, _ = SPECIFICATIONS["002"]
+        path, blob = SPECIFICATIONS["001"]
+        entry = {"path": path, "mode":"100644", "sha":blob}
+        def inventory(*entries):
+            return other_specs({"tree":list(entries), "truncated":False}, selected)
+        before = inventory(entry)
+        self.assertEqual(before, inventory(entry, {**entry,"path":selected}))
+        for after in [inventory(), inventory({**entry,"sha":"changed"}), inventory({**entry,"path":"specs/renamed/spec.md"})]:
+            self.assertEqual("failure", self.result(before == after)[0]["conclusion"])
+        with self.assertRaises(ValueError):
+            other_specs({"tree":[], "truncated":True}, selected)
