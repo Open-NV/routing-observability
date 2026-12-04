@@ -1,6 +1,8 @@
 # BGP churn lab
 
-Run from the repository root using Python 3.11+, a local Linux Docker engine, Docker Compose v2 and enough disk space for a temporary FRR image archive and the nested engine. Linux amd64 and arm64 image variants are available. The verified run used Docker Desktop's Linux arm64 VM on macOS. The offline replay command works independently of this lab.
+Run from the repository root using Python 3.11+, a local Linux Docker engine with server API 1.48+, a Docker CLI supporting `image save --platform`, Docker Compose v2 supporting `up --wait --wait-timeout` and enough disk space for a temporary FRR image archive and the nested engine. Linux amd64 and arm64 image variants are available. The verified run used Docker Desktop's Linux arm64 VM on macOS. The offline replay command works independently of this lab.
+
+The driver resolves the active Docker context once, accepts only a local Unix socket, and pins every outer Docker and Compose command to that socket. Check `docker version --format '{{.Server.APIVersion}}'`, `docker image save --help` and `docker compose up --help` to verify capabilities. Startup checks them before creating the privileged runtime.
 
 ## Topology
 
