@@ -1,0 +1,102 @@
+name: opennv-observe
+
+x-web: &web
+  build:
+    context: .
+    dockerfile: prototype/Dockerfile.web
+  image: opennv/observe-web:prototype
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3)"]
+    interval: 3s
+    timeout: 4s
+    retries: 40
+
+x-lab: &lab
+  build:
+    context: .
+    dockerfile: prototype/Dockerfile.lab
+  image: opennv/observe-lab:prototype
+  network_mode: none
+  privileged: true
+  environment:
+    PYTHONUNBUFFERED: "1"
+  healthcheck:
+    test: ["CMD-SHELL", "test -f /tmp/opennv-ready && docker info >/dev/null"]
+    interval: 4s
+    timeout: 4s
+    retries: 45
+
+services:
+  postgres:
+    profiles: [postgres]
+    image: postgres:17.12-alpine3.24@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_DB: observatory
+      POSTGRES_USER: observatory
+      POSTGRES_PASSWORD: opennv-local-postgres
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "observatory", "-d", "observatory"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+
+  clickhouse:
+    profiles: [clickhouse]
+    image: clickhouse/clickhouse-server:25.8@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77
+    environment:
+      CLICKHOUSE_DB: observatory
+      CLICKHOUSE_USER: observatory
+      CLICKHOUSE_PASSWORD: opennv-local-clickhouse
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    volumes: [clickhouse-data:/var/lib/clickhouse]
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT 1"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+
+  lab-postgres:
+    <<: *lab
+    profiles: [postgres]
+    volumes: [postgres-spool:/spool]
+
+  lab-clickhouse:
+    <<: *lab
+    profiles: [clickhouse]
+    volumes: [clickhouse-spool:/spool]
+
+  web-postgres:
+    <<: *web
+    profiles: [postgres]
+    depends_on:
+      postgres: {condition: service_healthy}
+      lab-postgres: {condition: service_healthy}
+    environment:
+      OBS_BACKEND: postgres
+      OBS_DATABASE: postgresql://observatory:opennv-local-postgres@postgres/observatory
+    volumes: [postgres-spool:/spool]
+    ports: ["127.0.0.1:${OPENNV_POSTGRES_PORT:-8040}:8080"]
+
+  web-clickhouse:
+    <<: *web
+    profiles: [clickhouse]
+    depends_on:
+      clickhouse: {condition: service_healthy}
+      lab-clickhouse: {condition: service_healthy}
+    environment:
+      OBS_BACKEND: clickhouse
+      OBS_DATABASE: http://clickhouse:8123/
+      OBS_CLICKHOUSE_PASSWORD: opennv-local-clickhouse
+    volumes: [clickhouse-spool:/spool]
+    ports: ["127.0.0.1:${OPENNV_CLICKHOUSE_PORT:-8041}:8080"]
+
+volumes:
+  postgres-data:
+  clickhouse-data:
+  postgres-spool:
+  clickhouse-spool:
