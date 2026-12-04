@@ -1,5 +1,5 @@
 import unittest
-from publisher import REPO, ROLES, SPECIFICATIONS, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, normative_entries, spec_review, verdicts
+from publisher import matches_manifest, REPO, ROLES, SPECIFICATIONS, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, normative_entries, spec_review, verdicts
 
 
 class PublisherTests(unittest.TestCase):
@@ -70,6 +70,30 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(self.result()[0]["conclusion"], "failure")
         self.review["body"] = "I approve Spec 002 and the project constitution at head."
         self.assertEqual(["success"] * 4, [r["conclusion"] for r in self.result()])
+
+    def test_spec_three_requires_its_own_approval_and_receipts(self):
+        self.batch["spec_number"] = "003"
+        with self.assertRaisesRegex(ValueError, "normative"):
+            self.result()
+        for item in self.batch["reviews"]:
+            item["receipt"]["spec_blob"] = SPECIFICATIONS["003"][1]
+            item["digest"] = digest(item["receipt"])
+        self.assertEqual(self.result()[0]["conclusion"], "failure")
+        self.review["body"] = "I approve Spec 003 and the project constitution at head."
+        self.assertEqual(["success"] * 4, [r["conclusion"] for r in self.result()])
+
+    def test_spec_three_binds_both_contracts_at_review_and_candidate(self):
+        manifest = {path: ("100644", blob) for path, blob in SPECIFICATIONS.values()}
+        manifest[".specify/memory/constitution.md"] = ("100644", CONSTITUTION_BLOB)
+        for number in ("001", "002"):
+            path, blob = SPECIFICATIONS[number]
+            for ref in ("review", "candidate"):
+                for changed in (("100644", "different"), ("120000", blob)):
+                    trees = {name: dict(manifest) for name in ("review", "candidate", "base")}
+                    self.assertTrue(matches_manifest("003", trees, "review", "candidate"))
+                    trees[ref][path] = changed
+                    trees["base"][path] = changed
+                    self.assertFalse(matches_manifest("003", trees, "review", "candidate"))
 
     def test_other_normative_changes_block_spec_approval(self):
         selected, _ = SPECIFICATIONS["002"]

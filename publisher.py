@@ -19,6 +19,7 @@ CONSTITUTION_BLOB = "c41fbecc1ed2a1ee0ec52d22c7892c19d80b82d6"
 SPECIFICATIONS = {
     "001": (SPEC_PATH, SPEC_BLOB),
     "002": ("specs/002-containerlab-churn/spec.md", "cbfdca04886c8510ba0877d69a59e6d44982fc65"),
+    "003": ("specs/003-passive-bmp-replay/spec.md", "776d4f0c4bcb5e42fa87342acb188473ecc63700"),
 }
 ROLES = ("open-source-hygiene", "security", "technical")
 
@@ -136,6 +137,14 @@ def normative_entries(tree):
             if re.fullmatch(r"specs/[^/]+/spec\.md", entry["path"]) or entry["path"] == ".specify/memory/constitution.md"}
 
 
+def matches_manifest(number, trees, revision, head):
+    entries = [SPECIFICATIONS[number], (".specify/memory/constitution.md", CONSTITUTION_BLOB)]
+    if number == "003":
+        entries.extend([SPECIFICATIONS["001"], SPECIFICATIONS["002"]])
+    return all(trees[ref].get(path) == ("100644", blob)
+               for ref in (revision, head) for path, blob in entries)
+
+
 def publish(token):
     read = lambda path: api(ROOT + path, token)
     require(read("/git/ref/heads/" + CONTROL)["object"]["sha"] == os.environ["GITHUB_SHA"],
@@ -158,17 +167,15 @@ def publish(token):
             revision, number = batch["approved_commit"], batch["spec_number"]
             require(re.fullmatch("[0-9a-f]{40}", revision) and number in SPECIFICATIONS,
                     "Unqualified spec or normative manifest")
-            spec_path, spec_blob = SPECIFICATIONS[number]
+            spec_path, _ = SPECIFICATIONS[number]
             require(batch["spec_path"] == spec_path, "Unexpected normative path")
             review = spec_review(read, batch)
-            normative = {spec_path: spec_blob, ".specify/memory/constitution.md": CONSTITUTION_BLOB}
             trees = {ref: normative_entries(read("/git/trees/" + ref + "?recursive=1"))
                      for ref in {revision, pr["head"]["sha"], pr["base"]["sha"]}}
-            same_files = all(trees[ref].get(path) == ("100644", blob)
-                             for path, blob in normative.items() for ref in (revision, pr["head"]["sha"]))
+            same_files = matches_manifest(number, trees, revision, pr["head"]["sha"])
             base_specs = trees[pr["base"]["sha"]].copy()
             head_specs = trees[pr["head"]["sha"]].copy()
-            for path in normative:
+            for path in (spec_path, ".specify/memory/constitution.md"):
                 base_specs.pop(path, None)
                 head_specs.pop(path, None)
             results = verdicts(pr, batch, review, same_files and base_specs == head_specs, run_url)
