@@ -2,7 +2,7 @@
 
 ## Start with a specification
 
-Use GitHub Spec Kit CLI 1.4.4 with Python 3.11+ and the checked-in Codex integration. Install the matching CLI with `uv tool install 'specify-cli==1.4.4'`; verify it with `specify version`. The initialized project already includes the upstream skills and templates. Open it in Codex and invoke `$speckit-specify`, then `$speckit-clarify` for unresolved decisions.
+Use GitHub Spec Kit CLI 1.4.7 with Python 3.11+ and the checked-in Codex integration. Install the matching CLI with `uv tool install 'specify-cli==1.4.7'`; verify it with `specify version`. The initialized project already includes the upstream skills and templates. Open it in Codex and invoke `$speckit-specify`, then `$speckit-clarify` for unresolved decisions.
 
 Open a specification PR identifying the story, boundaries, expected failure behavior and independently testable acceptance criteria. The human spec owner reviews the proposed text. Record approval against the Git blob of the spec and any normative references it incorporates, with the approving identity and immutable revision. A changed normative input requires new human approval. A draft, a label added by the author, or an agent-generated comment cannot grant approval.
 
@@ -32,8 +32,9 @@ On the feature branch run:
 
 ```sh
 specify version
-.specify/scripts/bash/check-prerequisites.sh --paths-only --json
+SPECIFY_FEATURE_DIRECTORY=specs/001-observation-foundation \
+  .specify/scripts/bash/check-prerequisites.sh --paths-only --json
 git diff --check origin/main...HEAD
 ```
 
-The path check should resolve the current feature specification. Product tests arrive with implementation. Record the exact commands and outcomes on each PR.
+The example selects the bootstrap feature explicitly. For another feature, substitute its spec directory. The path check prints the resolved specification. Product tests arrive with implementation. Record the exact commands and outcomes on each PR.

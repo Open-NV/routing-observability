@@ -1,8 +1,11 @@
 # Feature Specification — Replay an observed IPv4 route offline
 
-**Branch** `001-observation-foundation`  
-**Created** 2026-12-03  
-**Status** Draft for human review. Implementation begins after approval.  
+**Branch** `001-observation-foundation`
+
+**Created** 2026-12-03
+
+**Status** Draft for human review. Implementation begins after approval.
+
 **Input** OpenNV routing observability design review. The project owner selected synthetic IPv4 unicast fixtures for the first increment and deferred exporter selection to qualification.
 
 ## User scenarios and testing
@@ -17,7 +20,7 @@ During an incident, an operator selects an observation scope and a fixed journal
 
 An incident responder must see when collection stopped and which evidence survived. A collector outage can hide changes in either direction.
 
-**Independent test.** Interrupt a complete feed, start a new baseline and interrupt it again. Previously observed paths remain last-known and stale. Completing a later baseline reconciles only its exact scope. A query inside the original gap still reports incomplete history.
+**Independent test.** Interrupt a complete feed, start a new baseline and interrupt it again. Previously observed paths remain last-known and stale. In epoch 1, peers A and B each have one path. The interrupted epoch-2 baseline for A is empty. Keep both paths until A completes its empty baseline, then remove only A’s old path. B’s path survives unchanged. A query inside the original gap still reports incomplete history.
 
 ### Story 3 · Compare two observation points (P2)
 
@@ -30,10 +33,10 @@ Two observers can legitimately disagree about the same prefix. An operator needs
 | ID | Testable behavior |
 | --- | --- |
 | FR-001 | An offline consumer accepts a versioned synthetic baseline and event bundle plus a scope and inclusive cursor vector. It produces machine-readable state, evidence and coverage with no network access, privileged sockets, external accounts or service dependencies. |
-| FR-002 | Scope paths by tenant, routing domain, source, source session epoch, VRF, reporting router, peer, AFI/SAFI, table stage and IPv4 NLRI. This slice supports IPv4 unicast, pre-policy Adj-RIB-In, and one path per peer/NLRI. Reject unsupported families, Add-Path or unknown scope/schema explicitly. |
+| FR-002 | A stable observation view comprises tenant, routing domain, source, VRF, reporting router, peer, AFI/SAFI and table stage. Identify each path by view and IPv4 NLRI. Attach the capture session epoch as provenance and reject updates from a superseded epoch. This slice supports IPv4 unicast, pre-policy Adj-RIB-In, and one path per peer/NLRI. Reject unsupported families, Add-Path or unknown scope/schema explicitly. |
 | FR-003 | Preserve stable capture identity for delivery retries and canonical stream generation, partition and offset for order. Apply an exact retry once, retain a later distinct observation with identical content, and report conflicting identity or cursor contents as invalid evidence. Include baseline, upsert, withdrawal and lifecycle records in scope replay. |
 | FR-004 | Load a complete baseline with scope, versions and applied cursor. Apply events strictly after the baseline and through the inclusive cutoff per partition. Reject incompatible generations, unresolved cursors and corrupted bundles. An initial partial baseline yields incomplete coverage. |
-| FR-005 | Track capture loss, session epochs and scoped sync begin/end. Retain last-known state as stale during observation loss. Only a completed baseline reconciles absent paths inside its declared scope. A definite monitored-peer down may withdraw paths only for a supported, explicitly non-graceful session. Unknown restart semantics produce uncertainty. |
+| FR-005 | Track capture loss, session epochs and scoped sync begin/end. Retain last-known state as stale during observation loss. Only a completed replacement baseline reconciles absent paths across epochs for the same stable view. A definite monitored-peer down may withdraw paths only for a supported, explicitly non-graceful session. Unknown restart semantics produce uncertainty. |
 | FR-006 | Return typed coverage for complete, incomplete and uncovered results with reason and range where known. Distinguish a complete empty view from missing evidence. Preserve historical gaps after recovery. Assess continuity on the full scoped journal before applying a prefix display filter. |
 | FR-007 | Return a manifest with the input bundle digest, source/decoder and reducer versions, scope, cutoff vector and a canonical state digest. Repeating the same request produces the same state digest and coverage. Presentation uses a stable ordering across partitions while preserving each partition's order. |
 | FR-008 | Each fixture set contains expected checkpoint states and coverage authored independently of the reducer. Include positive, negative and retry cases. Ship only synthetic data in the public repository. |
