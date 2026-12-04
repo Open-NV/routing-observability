@@ -1,0 +1,125 @@
+{
+  "sha256": "9ca687fddd4cc35530bf4afd9c2dcb4acb2129127a84fc10cd161a353e0218ed",
+  "payload": {
+    "schema": 1,
+    "generation": "g1",
+    "source_version": "fixture-1",
+    "decoder_version": "synthetic-1",
+    "partitions": [
+      {
+        "id": "a",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "baseline": {
+          "offset": 10,
+          "epoch": 1,
+          "complete": true,
+          "paths": [
+            {
+              "prefix": "192.0.2.0/24",
+              "next_hop": "10.0.0.1",
+              "as_path": [
+                64512
+              ]
+            }
+          ]
+        },
+        "end": 19
+      },
+      {
+        "id": "b",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.2",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "baseline": {
+          "offset": 10,
+          "epoch": 1,
+          "complete": true,
+          "paths": [
+            {
+              "prefix": "198.51.100.0/24",
+              "next_hop": "10.0.0.2",
+              "as_path": [
+                64512
+              ]
+            }
+          ]
+        },
+        "end": 10
+      }
+    ],
+    "events": [
+      {
+        "partition": "a",
+        "offset": 11,
+        "capture": "A11",
+        "epoch": 1,
+        "op": "loss"
+      },
+      {
+        "partition": "a",
+        "offset": 12,
+        "capture": "A12",
+        "epoch": 2,
+        "op": "sync_begin"
+      },
+      {
+        "partition": "a",
+        "offset": 14,
+        "capture": "A14",
+        "epoch": 2,
+        "op": "sync_end"
+      },
+      {
+        "partition": "a",
+        "offset": 15,
+        "capture": "A15",
+        "epoch": 2,
+        "op": "sync_begin"
+      },
+      {
+        "partition": "a",
+        "offset": 16,
+        "capture": "A16",
+        "epoch": 2,
+        "op": "loss"
+      },
+      {
+        "partition": "a",
+        "offset": 17,
+        "capture": "A17",
+        "epoch": 3,
+        "op": "sync_begin"
+      },
+      {
+        "partition": "a",
+        "offset": 18,
+        "capture": "A18",
+        "epoch": 3,
+        "op": "sync_end"
+      },
+      {
+        "partition": "a",
+        "offset": 19,
+        "capture": "A19",
+        "epoch": 3,
+        "op": "loss"
+      }
+    ]
+  }
+}

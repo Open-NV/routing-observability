@@ -2,7 +2,24 @@
 
 Reconstruct the BGP paths and OSPF topology visible from a particular observation point during an incident. Every answer should identify its source, cutoff and coverage, including periods when collection was interrupted.
 
-**Project status.** The first pull request proposes an offline BGP replay foundation. The repository currently contains project governance and GitHub Spec Kit tooling. Collectors, databases, deployment manifests and a query service are future work.
+## Replay the sample incident
+
+With Python 3.11 or newer, run the CLI from the checkout. It uses the standard library and local JSON files.
+
+```sh
+python3 -m routing_replay fixtures/incident.json fixtures/request.json
+```
+
+At this cutoff the observer still has 198.51.100.0/24 via peer B and now sees 192.0.2.0/24 via peer C. The result identifies the view, epoch and staleness of each path, coverage for each selected partition, and the digests needed to repeat the query.
+
+Run `python3 -m unittest discover -s tests -v` for the fixture suite. To verify operation with networking disabled, run:
+
+```sh
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --user 65534:65534 --tmpfs /tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$PWD:/work:ro" -w /work \
+  python:3.11-alpine@sha256:7fbad8e4652eae0186429a6f26cf5b23e27e8c6fd7ac4d0cfd7a6988cdeea1e1 \
+  python -m unittest discover -s tests -v
+```
 
 - Review the [first specification](specs/001-observation-foundation/spec.md) for examples and acceptance criteria.
 - Read the [architecture review and roadmap](docs/design-review.md) for the proposed system boundaries and outstanding decisions.
