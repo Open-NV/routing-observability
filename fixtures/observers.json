@@ -1,0 +1,91 @@
+{
+  "sha256": "2cb8e9225487833a62ce71d2e4ad76cb75ba32e1ee3e28577ea7655807b08a10",
+  "payload": {
+    "schema": 1,
+    "generation": "g1",
+    "source_version": "fixture-1",
+    "decoder_version": "synthetic-1",
+    "partitions": [
+      {
+        "id": "a",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "baseline": {
+          "offset": 10,
+          "epoch": 1,
+          "complete": true,
+          "paths": [
+            {
+              "prefix": "192.0.2.0/24",
+              "next_hop": "10.0.0.1",
+              "as_path": [
+                64512
+              ]
+            }
+          ]
+        },
+        "end": 11
+      },
+      {
+        "id": "d",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-2",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "baseline": {
+          "offset": 10,
+          "epoch": 1,
+          "complete": true,
+          "paths": [
+            {
+              "prefix": "192.0.2.0/24",
+              "next_hop": "10.0.0.1",
+              "as_path": [
+                64512
+              ]
+            }
+          ]
+        },
+        "end": 11
+      }
+    ],
+    "events": [
+      {
+        "partition": "a",
+        "offset": 11,
+        "capture": "A11",
+        "epoch": 1,
+        "op": "withdraw",
+        "prefix": "192.0.2.0/24"
+      },
+      {
+        "partition": "d",
+        "offset": 11,
+        "capture": "A11",
+        "epoch": 1,
+        "op": "upsert",
+        "path": {
+          "prefix": "192.0.2.0/24",
+          "next_hop": "10.0.0.9",
+          "as_path": [
+            64512
+          ]
+        }
+      }
+    ]
+  }
+}

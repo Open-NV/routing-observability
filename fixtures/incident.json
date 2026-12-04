@@ -1,0 +1,147 @@
+{
+  "sha256": "333d0fe09614954044123ab417ffe555d5da3174179765139501ebdb18e488f0",
+  "payload": {
+    "schema": 1,
+    "generation": "g1",
+    "source_version": "fixture-1",
+    "decoder_version": "synthetic-1",
+    "partitions": [
+      {
+        "id": "a",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.1",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "baseline": {
+          "offset": 10,
+          "epoch": 1,
+          "complete": true,
+          "paths": [
+            {
+              "prefix": "192.0.2.0/24",
+              "next_hop": "10.0.0.1",
+              "as_path": [
+                64512
+              ]
+            }
+          ]
+        },
+        "end": 11
+      },
+      {
+        "id": "b",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.2",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "baseline": {
+          "offset": 10,
+          "epoch": 1,
+          "complete": true,
+          "paths": [
+            {
+              "prefix": "198.51.100.0/24",
+              "next_hop": "10.0.0.2",
+              "as_path": [
+                64512
+              ]
+            }
+          ]
+        },
+        "end": 13
+      },
+      {
+        "id": "c",
+        "view": {
+          "tenant": "demo",
+          "domain": "west",
+          "source": "observer-1",
+          "vrf": "default",
+          "router": "10.0.0.254",
+          "peer": "10.0.0.3",
+          "family": "ipv4-unicast",
+          "stage": "pre-policy-adj-rib-in"
+        },
+        "baseline": {
+          "offset": 11,
+          "epoch": 1,
+          "complete": true,
+          "paths": []
+        },
+        "end": 12
+      }
+    ],
+    "events": [
+      {
+        "partition": "a",
+        "offset": 11,
+        "capture": "A11",
+        "epoch": 1,
+        "op": "withdraw",
+        "prefix": "192.0.2.0/24"
+      },
+      {
+        "partition": "b",
+        "offset": 11,
+        "capture": "B11",
+        "epoch": 1,
+        "op": "upsert",
+        "path": {
+          "prefix": "198.51.100.0/24",
+          "next_hop": "10.0.0.2",
+          "as_path": [
+            64512
+          ]
+        }
+      },
+      {
+        "partition": "b",
+        "offset": 12,
+        "capture": "B12",
+        "epoch": 1,
+        "op": "upsert",
+        "path": {
+          "prefix": "198.51.100.0/24",
+          "next_hop": "10.0.0.2",
+          "as_path": [
+            64512
+          ]
+        }
+      },
+      {
+        "partition": "c",
+        "offset": 12,
+        "capture": "C12",
+        "epoch": 1,
+        "op": "upsert",
+        "path": {
+          "prefix": "192.0.2.0/24",
+          "next_hop": "10.0.0.3",
+          "as_path": [
+            64512
+          ]
+        }
+      },
+      {
+        "partition": "b",
+        "offset": 13,
+        "capture": "B13",
+        "epoch": 1,
+        "op": "withdraw",
+        "prefix": "198.51.100.0/24"
+      }
+    ]
+  }
+}

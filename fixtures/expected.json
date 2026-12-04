@@ -1,0 +1,216 @@
+[
+  {
+    "bundle": "incident",
+    "cutoff": {
+      "a": 11,
+      "b": 12,
+      "c": 12
+    },
+    "paths": [
+      [
+        "b",
+        "198.51.100.0/24",
+        false
+      ],
+      [
+        "c",
+        "192.0.2.0/24",
+        false
+      ]
+    ],
+    "coverage": [
+      "complete",
+      "complete",
+      "complete"
+    ]
+  },
+  {
+    "bundle": "incident",
+    "cutoff": {
+      "a": 11,
+      "b": 13,
+      "c": 12
+    },
+    "paths": [
+      [
+        "c",
+        "192.0.2.0/24",
+        false
+      ]
+    ],
+    "coverage": [
+      "complete",
+      "complete",
+      "complete"
+    ]
+  },
+  {
+    "bundle": "resync",
+    "cutoff": {
+      "a": 11,
+      "b": 10
+    },
+    "paths": [
+      [
+        "a",
+        "192.0.2.0/24",
+        true
+      ],
+      [
+        "b",
+        "198.51.100.0/24",
+        false
+      ]
+    ],
+    "coverage": [
+      "incomplete",
+      "complete"
+    ]
+  },
+  {
+    "bundle": "resync",
+    "cutoff": {
+      "a": 12,
+      "b": 10
+    },
+    "paths": [
+      [
+        "a",
+        "192.0.2.0/24",
+        true
+      ],
+      [
+        "b",
+        "198.51.100.0/24",
+        false
+      ]
+    ],
+    "coverage": [
+      "incomplete",
+      "complete"
+    ]
+  },
+  {
+    "bundle": "resync",
+    "cutoff": {
+      "a": 14,
+      "b": 10
+    },
+    "paths": [
+      [
+        "a",
+        "192.0.2.0/24",
+        true
+      ],
+      [
+        "b",
+        "198.51.100.0/24",
+        false
+      ]
+    ],
+    "coverage": [
+      "incomplete",
+      "complete"
+    ]
+  },
+  {
+    "bundle": "resync",
+    "cutoff": {
+      "a": 16,
+      "b": 10
+    },
+    "paths": [
+      [
+        "a",
+        "192.0.2.0/24",
+        true
+      ],
+      [
+        "b",
+        "198.51.100.0/24",
+        false
+      ]
+    ],
+    "coverage": [
+      "incomplete",
+      "complete"
+    ]
+  },
+  {
+    "bundle": "resync",
+    "cutoff": {
+      "a": 17,
+      "b": 10
+    },
+    "paths": [
+      [
+        "a",
+        "192.0.2.0/24",
+        true
+      ],
+      [
+        "b",
+        "198.51.100.0/24",
+        false
+      ]
+    ],
+    "coverage": [
+      "incomplete",
+      "complete"
+    ]
+  },
+  {
+    "bundle": "resync",
+    "cutoff": {
+      "a": 18,
+      "b": 10
+    },
+    "paths": [
+      [
+        "b",
+        "198.51.100.0/24",
+        false
+      ]
+    ],
+    "coverage": [
+      "complete",
+      "complete"
+    ]
+  },
+  {
+    "bundle": "resync",
+    "cutoff": {
+      "a": 19,
+      "b": 10
+    },
+    "paths": [
+      [
+        "b",
+        "198.51.100.0/24",
+        false
+      ]
+    ],
+    "coverage": [
+      "incomplete",
+      "complete"
+    ]
+  },
+  {
+    "bundle": "observers",
+    "cutoff": {
+      "a": 11,
+      "d": 11
+    },
+    "paths": [
+      [
+        "d",
+        "192.0.2.0/24",
+        false
+      ]
+    ],
+    "coverage": [
+      "complete",
+      "complete"
+    ]
+  }
+]
