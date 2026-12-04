@@ -1,5 +1,5 @@
 import unittest
-from publisher import REPO, ROLES, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, verdicts
+from publisher import REPO, ROLES, SPECIFICATIONS, SPEC_BLOB, CONSTITUTION_BLOB, approved, digest, verdicts
 
 
 class PublisherTests(unittest.TestCase):
@@ -59,3 +59,14 @@ class PublisherTests(unittest.TestCase):
         item["digest"] = digest(item["receipt"])
         with self.assertRaisesRegex(ValueError, "normative"):
             self.result()
+
+    def test_spec_two_requires_its_own_approval_and_receipts(self):
+        self.batch["spec_number"] = "002"
+        with self.assertRaisesRegex(ValueError, "normative"):
+            self.result()
+        for item in self.batch["reviews"]:
+            item["receipt"]["spec_blob"] = SPECIFICATIONS["002"][1]
+            item["digest"] = digest(item["receipt"])
+        self.assertEqual(self.result()[0]["conclusion"], "failure")
+        self.review["body"] = "I approve Spec 002 and the project constitution at head."
+        self.assertEqual(["success"] * 4, [r["conclusion"] for r in self.result()])

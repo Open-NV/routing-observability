@@ -16,6 +16,10 @@ OWNER_ID = 42218163
 SPEC_PATH = "specs/001-observation-foundation/spec.md"
 SPEC_BLOB = "1faa0174c356076af43590e6024c5b8473fdaac6"
 CONSTITUTION_BLOB = "c41fbecc1ed2a1ee0ec52d22c7892c19d80b82d6"
+SPECIFICATIONS = {
+    "001": (SPEC_PATH, SPEC_BLOB),
+    "002": ("specs/002-containerlab-churn/spec.md", "cbfdca04886c8510ba0877d69a59e6d44982fc65"),
+}
 ROLES = ("open-source-hygiene", "security", "technical")
 
 
@@ -89,7 +93,7 @@ def verdicts(pr, batch, review, same_files, run_url):
         item = matches[0]
         receipt = item["receipt"]
         require(all(receipt.get(k) == v for k, v in context.items()), "Stale agent receipt")
-        require(receipt.get("spec_blob") == SPEC_BLOB and receipt.get("constitution_blob") == CONSTITUTION_BLOB,
+        require(receipt.get("spec_blob") == SPECIFICATIONS[batch["spec_number"]][1] and receipt.get("constitution_blob") == CONSTITUTION_BLOB,
                 "Verdict concerns a different normative revision")
         require(receipt["verdict"] in ("pass", "changes-requested") and
                 isinstance(receipt["evidence"], str) and receipt["evidence"].strip(), "Invalid verdict")
@@ -125,10 +129,12 @@ def publish(token):
         require(pr["state"] == "open" and pr["base"]["ref"] == "main", "Unexpected production target")
         try:
             revision, number = batch["approved_commit"], batch["spec_number"]
-            require(re.fullmatch("[0-9a-f]{40}", revision) and number == "001"
-                    and batch["spec_path"] == SPEC_PATH, "Unqualified spec or normative manifest")
+            require(re.fullmatch("[0-9a-f]{40}", revision) and number in SPECIFICATIONS,
+                    "Unqualified spec or normative manifest")
+            spec_path, spec_blob = SPECIFICATIONS[number]
+            require(batch["spec_path"] == spec_path, "Unexpected normative path")
             review = read(f"/pulls/{int(batch['spec_pr'])}/reviews/{int(batch['review_id'])}")
-            normative = {SPEC_PATH: SPEC_BLOB, ".specify/memory/constitution.md": CONSTITUTION_BLOB}
+            normative = {spec_path: spec_blob, ".specify/memory/constitution.md": CONSTITUTION_BLOB}
             same_files = all(read("/contents/" + path + "?ref=" + ref)["sha"] == blob
                              for path, blob in normative.items() for ref in {revision, pr["head"]["sha"]})
             results = verdicts(pr, batch, review, same_files, run_url)
