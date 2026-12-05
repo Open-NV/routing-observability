@@ -6,6 +6,8 @@ from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from lab import run as lab
+from routing_replay.bmp import PREFIX
+
 from .model import HISTORY_LIMIT, run_id
 from .ospf import PROFILE as OSPF_PROFILE
 
@@ -48,6 +50,9 @@ def compare(pg_port, ch_port, identifier):
             requests.extend(((path + "/replay", {**view, "at": mark["at_ms"]}),
                              (path + "/replay", {**view, "sequence": mark["sequence"]})))
     if not is_ospf:
+        for phase in ("both-advertise", "a-withdraws", "restored"):
+            mark = source["checkpoints"][phase]
+            requests.append((path + "/prefix", {"q": PREFIX, "sequence": mark["sequence"]}))
         for asn in source["asns"]:
             for mode in ("peer", "origin", "path"):
                 scope = {"asn": asn, "as_match": mode}

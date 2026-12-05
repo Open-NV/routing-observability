@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>OpenNV Route Observatory</title>
     <link rel="stylesheet" href="/style.css" />
+    <script src="/prefix.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
@@ -79,6 +80,67 @@
             ><button id="resetRange" type="button">Full range</button>
           </div>
         </div>
+        <section class="card prefix-card" id="prefixExplorer">
+          <form id="prefixForm" class="prefix-form">
+            <label
+              >Prefix or IPv4 address
+              <input
+                id="prefixInput"
+                type="search"
+                maxlength="32"
+                placeholder="203.0.113.0/24"
+                required
+              />
+            </label>
+            <button type="submit">Search prefix</button>
+          </form>
+          <p id="prefixStatus" role="status" hidden></p>
+          <div id="prefixResults" hidden>
+            <div class="section-title">
+              <div>
+                <h2 id="prefixTitle" tabindex="-1"></h2>
+                <p id="prefixTime"></p>
+              </div>
+              <button id="closePrefix" type="button">Close results</button>
+            </div>
+            <div id="prefixSummary" class="prefix-summary"></div>
+            <div id="prefixCoverage" class="coverage"></div>
+            <h3>Paths at this cutoff</h3>
+            <p id="prefixPathCount"></p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Prefix</th>
+                    <th>Observer</th>
+                    <th>Peer IP / AS</th>
+                    <th>Origin AS</th>
+                    <th>AS path</th>
+                    <th>Next hop</th>
+                  </tr>
+                </thead>
+                <tbody id="prefixPaths"></tbody>
+              </table>
+            </div>
+            <h3>Changes through this cutoff</h3>
+            <p id="prefixEventCount"></p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Time UTC</th>
+                    <th>Change</th>
+                    <th>Prefix</th>
+                    <th>Peer IP / AS</th>
+                    <th>Origin AS</th>
+                    <th>AS path / prior path</th>
+                  </tr>
+                </thead>
+                <tbody id="prefixEvents"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
         <section class="card history">
           <div class="section-title">
             <div>

@@ -9,6 +9,8 @@
 
 - [x] T406 Capture and filter two-area OSPF Router-LSA history and compare against FRR SPF.
 
+- [x] T407 Add prefix investigation, preserve cutoff-aware explorer links and verify both database profiles.
+
 ## Acceptance evidence
 
 Both Compose profiles ran their own FRR 10.7.1 containerlab captures. Each

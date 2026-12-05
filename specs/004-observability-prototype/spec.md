@@ -17,6 +17,8 @@ An operator selects a time range and drills into an activity bucket, a routing e
 
 - P004-07. Record Router-LSA snapshots in two independent OSPFv2 areas through read-only FRR observation. Verify each held test change against the observer's FRR SPF routes. Filter link-state changes and past snapshots by observed area. Mark the result as sampled and an absent area as uncovered.
 
+- P004-08. Investigate an exact IPv4 prefix or the recorded prefixes covering an IPv4 address at the selected BGP capture cutoff. Show the observed origin ASN, directly observing router and AS, peer IP and AS, ordered AS path, next hop and prior withdrawal evidence. Link from routing events and replayed routes with the exact capture and sequence.
+
 ## Success Criteria
 
 Each profile starts from Compose and completes a deploy request with actual FRR traffic and ten matching peer checkpoints. An identical capture produces the same historical drill-down and replay digests on both databases. The dashboard can move between baseline, overlap and withdrawal as the selected time changes.

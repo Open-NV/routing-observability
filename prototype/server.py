@@ -10,12 +10,13 @@ from . import ospf
 from .as_scope import ASFilter, as_inventory
 from .model import (MAX_RUNS, SPOOL, atomic_json, event_history, job_paths, json_bytes, make_job,
                     metadata, read_json, replay_at, run_id)
+from .prefix_lookup import investigate
 from .store import connect, put_verified
 
 STATIC = Path(__file__).parent / "static"
 ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/style.css": ("style.css", "text/css")}
-ROUTE = re.compile(r"/api/runs/([a-f0-9]{32})(?:/(history|replay|comparison))?")
+          "/style.css": ("style.css", "text/css"), "/prefix.js": ("prefix.js", "text/javascript")}
+ROUTE = re.compile(r"/api/runs/([a-f0-9]{32})(?:/(history|replay|comparison|prefix))?")
 PENDING = SPOOL / "pending"
 STATUS = SPOOL / "status"
 ARTIFACTS = SPOOL / "artifacts"
@@ -163,6 +164,12 @@ class Handler(BaseHTTPRequestHandler):
                 result = (ospf.replay_at(document, area, **time_query) if is_ospf else
                           replay_at(document, as_filter=as_filter, **time_query))
                 self.json(result)
+            elif action == "prefix":
+                values = query.get("q", [])
+                if len(values) != 1:
+                    raise ValueError("Choose one IPv4 prefix or address")
+                self.json(investigate(document, values[0], at=number(query, "at"),
+                                      sequence=number(query, "sequence")))
             elif action == "comparison":
                 self.json(document["report"])
             else:

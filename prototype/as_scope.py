@@ -44,10 +44,10 @@ def as_inventory(payload):
     return {"peer_asns": peers, "asns": sorted(path_asns | {asn for asn in peers.values() if asn is not None})}
 
 
-def route_events(payload, as_filter):
+def route_events(payload, as_filter=None, *, with_prior_path=False):
     """Yield original sequence numbers and attribute withdrawals to the preceding observed path."""
     peers = peer_asns(payload)
-    track_paths = as_filter is not None and as_filter.match != "peer"
+    track_paths = with_prior_path or (as_filter is not None and as_filter.match != "peer")
     # The timed capture contract requires contiguous per-peer journals.
     parts = {part["id"]: part for part in payload["partitions"]}
     states = {key: ViewState(part["baseline"]) for key, part in parts.items()} if track_paths else {}
@@ -66,4 +66,6 @@ def route_events(payload, as_filter):
                 state.apply(event)
             seen.add(identity)
         if operation in ("upsert", "withdraw") and (as_filter is None or as_filter.includes(peers[peer], path)):
+            if with_prior_path and operation == "withdraw":
+                event = {**event, "prior_path": path}
             yield index, event

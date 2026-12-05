@@ -52,6 +52,22 @@ one immutable database record and uses the existing replay reducer, with an
 8 MiB cap per stored run and a bounded queue. The existing offline gap replay
 remains available through the [BMP lab runbook](../lab/README.md).
 
+## Investigate a BGP prefix
+
+Select a BGP capture and a replay checkpoint. Search for an exact IPv4 CIDR
+or enter an IPv4 address to show all recorded covering routes, most specific
+first. Prefix links in **Routing events** and **Replayed routes** open the
+investigation at the linked event or replay cutoff. The URL preserves the
+capture, prefix and sequence. Prefix results include every peer view at the
+chosen capture cutoff.
+
+The results show the origin ASN from the recorded AS sequence, the observer
+that directly received each path, and the peer IP, remote ASN, next hop and
+ordered AS path. In this lab the observer is `10.77.0.1` in AS64512. The two
+peer ASes advertise to that observer. A withdrawal lists its prior path
+when known and removes that path from the active view at the same cutoff.
+Change the selected capture to investigate a separate recording.
+
 ## Filter OSPF link-state history
 
 Choose **OSPF** in the protocol selector, then pick an observed area. The

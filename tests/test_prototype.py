@@ -7,11 +7,12 @@ from unittest.mock import patch
 from prototype import worker
 from prototype.as_scope import ASFilter, as_inventory
 from prototype.evidence import seal_timed, verify_timed
+from prototype.prefix_lookup import investigate
 from prototype.model import (PROFILE, atomic_json, event_history, from_capture, make_job,
                              read_json, received_times, replay_at, validate_run)
 from routing_replay.bmp import decode
 from routing_replay.bmp_artifact import reproduce, seal
-from routing_replay.format import EvidenceError
+from routing_replay.format import EvidenceError, digest
 from test_bmp import fixture
 
 
@@ -86,6 +87,49 @@ class PrototypeHistoryTests(unittest.TestCase):
                 as_query(query)
         self.assertEqual(event_history(self.run, as_filter=ASFilter(64496, "peer"))["events"], [])
         self.assertEqual(replay_at(self.run, as_filter=ASFilter(64496, "peer"))["paths"], [])
+
+    def test_prefix_lookup_reports_origin_peer_and_direct_observer_separately(self):
+        sequence = self.run["checkpoints"]["both-advertise"]["sequence"]
+        result = investigate(self.run, "203.0.113.0/24", sequence=sequence)
+        self.assertEqual(result["origin_asns"], [64513, 64514])
+        self.assertEqual(result["observing_asns"], [64512])
+        self.assertEqual([(p["peer_ip"], p["peer_asn"], p["as_path"], p["observer_ip"])
+                          for p in result["paths"]],
+                         [("10.77.1.2", 64513, [64513], "10.77.0.1"),
+                          ("10.77.2.2", 64514, [64514], "10.77.0.1")])
+        self.assertEqual(result["event_count"], 2)
+        self.assertEqual({p["prefix"] for p in investigate(self.run, "203.0.113.42", sequence=sequence)["paths"]},
+                         {"203.0.113.0/24"})
+        self.assertEqual(investigate(self.run, "203.0.113.0/25", sequence=sequence)["paths"], [])
+
+    def test_transit_as_in_a_path_is_not_a_direct_observer(self):
+        payload = self.run["bundle"]["payload"]
+        announce = next(event for event in payload["events"]
+                        if event["op"] == "upsert" and event["partition"] == "a")
+        announce["path"]["as_path"] = [64513, 64520, 64530]
+        self.run["bundle"]["sha256"] = digest(payload)
+        result = investigate(self.run, "203.0.113.0/24",
+                             sequence=self.run["checkpoints"]["both-advertise"]["sequence"])
+        self.assertEqual(result["observing_asns"], [64512])
+        self.assertEqual(result["origin_asns"], [64514, 64530])
+        self.assertEqual(result["paths"][0]["as_path"], [64513, 64520, 64530])
+
+    def test_prefix_lookup_preserves_prior_path_at_withdrawal_and_excludes_future_events(self):
+        sequence = self.run["checkpoints"]["a-withdraws"]["sequence"]
+        result = investigate(self.run, "203.0.113.0/24", sequence=sequence)
+        self.assertEqual(result["origin_asns"], [64514])
+        self.assertEqual([p["peer_asn"] for p in result["paths"]], [64514])
+        self.assertEqual((result["events"][0]["op"], result["events"][0]["as_path"]), ("withdraw", [64513]))
+        self.assertTrue(all(event["sequence"] <= sequence for event in result["events"]))
+        restored = investigate(self.run, "203.0.113.0/24")
+        self.assertEqual(restored["paths"], [])
+        self.assertEqual(restored["observing_asns"], [])
+        self.assertEqual(restored["event_count"], 4)
+
+    def test_prefix_lookup_rejects_non_ipv4_and_host_bits_in_cidr(self):
+        for invalid in ("0", "2001:db8::/32", "203.0.113.42/24", "203.0.113.0/255.255.255.0"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "IPv4"):
+                investigate(self.run, invalid)
 
     def test_ingestion_timing_preserves_frame_order_and_missing_evidence_fails(self):
         journal = [(10, {}), (15, {}), (25, {})]

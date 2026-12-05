@@ -8,7 +8,8 @@ from .format import MAX_BYTES, digest, path_record, require
 PEERS = {"a": ("10.77.1.2", 64513, "192.0.2.0/24"), "b": ("10.77.2.2", 64514, "198.51.100.0/24")}
 PREFIX = "203.0.113.0/24"
 ROUTER_ID = "10.77.0.1"
-LOCAL_PEER = struct.pack("!BB8x16xI4s", 3, 0, 64512, ipaddress.IPv4Address(ROUTER_ID).packed)
+OBSERVER_ASN = 64512
+LOCAL_PEER = struct.pack("!BB8x16xI4s", 3, 0, OBSERVER_ASN, ipaddress.IPv4Address(ROUTER_ID).packed)
 PHASES = {"baseline": None, "a-announces": ("a", "upsert"), "both-advertise": ("b", "upsert"),
           "a-withdraws": ("a", "withdraw"), "restored": ("b", "withdraw")}
 TENANT = "opennv-lab"

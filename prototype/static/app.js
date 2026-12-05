@@ -57,6 +57,13 @@ function route(tail = "") {
   return "/api/runs/" + selected + tail;
 }
 
+const prefixExplorer = createPrefixExplorer({
+  api,
+  element,
+  capture: () => selected,
+  sequence: () => current,
+});
+
 function scopedQuery(params) {
   const query = new URLSearchParams(params);
   if (ospfView()) {
@@ -84,6 +91,7 @@ async function listRuns(preferred) {
     (item) => item.profile === byId("protocol").value,
   );
   const isOSPF = ospfView();
+  prefixExplorer.show(!isOSPF);
   byId("protocolDescription").textContent = isOSPF
     ? "Inspect link-state changes and observed Router-LSAs in each area."
     : "Inspect BGP changes and replay the routes the observer had received.";
@@ -120,6 +128,7 @@ async function listRuns(preferred) {
 
 async function selectRun(id) {
   selected = id;
+  prefixExplorer.reset();
   current = -1;
   windowRange = null;
   detailRange = null;
@@ -310,7 +319,7 @@ async function loadEvents() {
             item.op === "upsert" ? "Announce" : "Withdraw",
             "change-" + item.op,
           ),
-          element("td", item.prefix || item.path.prefix),
+          prefixExplorer.cell(item.prefix || item.path.prefix, item.sequence),
           element("td", peerLabel(item.partition)),
         );
       }
@@ -382,7 +391,13 @@ async function showReplay(query) {
             item.as_path.join(" "),
           ];
       const row = element("tr");
-      row.append(...columns.map((value) => element("td", value)));
+      row.append(
+        ...columns.map((value, index) =>
+          !isOSPF && index === 0
+            ? prefixExplorer.cell(value, result.sequence)
+            : element("td", value),
+        ),
+      );
       return row;
     }),
   );
@@ -408,6 +423,7 @@ async function watchJob(job) {
     const label = active.config?.label || job.config?.label || "Capture";
     if (active.state === "complete") {
       notify(label + " captured and verified against FRR.");
+      prefixExplorer.clearLink();
       await listRuns(active.id);
       return;
     }
@@ -442,11 +458,16 @@ for (const id of ["openDeploy", "emptyDeploy"])
   });
 byId("agentProfile").addEventListener("change", showDeployProfile);
 function syncProtocolAddress() {
-  history.replaceState(null, "", ospfView() ? "#ospf" : location.pathname);
+  history.replaceState(
+    null,
+    "",
+    location.pathname + location.search + (ospfView() ? "#ospf" : ""),
+  );
 }
 byId("protocol").value =
   location.hash === "#ospf" ? ospfProfile : "frr-bmp-ipv4";
 byId("protocol").addEventListener("change", () => {
+  prefixExplorer.clearLink();
   syncProtocolAddress();
   ++change;
   current = -1;
@@ -483,7 +504,9 @@ byId("config").addEventListener("submit", async (event) => {
   }
 });
 byId("runs").addEventListener("change", (event) =>
-  selectRun(event.currentTarget.value).catch(showError),
+  selectRun(event.currentTarget.value)
+    .then(prefixExplorer.clearLink)
+    .catch(showError),
 );
 byId("resetRange").addEventListener("click", () =>
   setRange(run.from_ms, run.to_ms).catch(showError),
@@ -530,7 +553,20 @@ byId("next").addEventListener("click", () => {
     health.fixture_tests === "not-run"
       ? "Fixture tests · not run here"
       : "Fixture test status unavailable";
-  await listRuns();
+  const link = new URLSearchParams(location.search);
+  const linkedCapture = link.get("capture");
+  if (link.has("prefix") && linkedCapture) {
+    byId("protocol").value = "frr-bmp-ipv4";
+    syncProtocolAddress();
+  }
+  await listRuns(linkedCapture);
+  if (link.has("prefix") && !ospfView()) {
+    if (linkedCapture && linkedCapture !== selected) {
+      notify("The linked capture is unavailable on this dashboard.");
+    } else {
+      await prefixExplorer.search(link.get("prefix"), link.get("sequence"));
+    }
+  }
   const { jobs } = await api("/api/jobs");
   const active = jobs.find((job) => !job.state || job.state === "running");
   if (active) await watchJob(active);
