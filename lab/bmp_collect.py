@@ -17,8 +17,9 @@ def request_disconnect(_signal, _frame):
     stop = True
 
 
-def capture(stream, output, interrupt_dump):
+def capture(stream, output, timing, interrupt_dump):
     size = 0
+    reads = 0
     deadline = time.monotonic() + 120
     remaining = 0
     header = bytearray()
@@ -38,7 +39,11 @@ def capture(stream, output, interrupt_dump):
         size += len(data)
         if size > LIMIT:
             raise RuntimeError("BMP capture exceeds 8 MiB")
+        reads += 1
+        if reads > 8192:
+            raise RuntimeError("BMP capture exceeds receive-fragment limit")
         output.write(data)
+        timing.write(f"{size} {time.time_ns()}\n".encode())
         if not interrupt_dump:
             continue
         # Read exactly to the first Route Monitoring frame, then close TCP.
@@ -73,10 +78,11 @@ def main():
         listener.listen(1)
         (DIRECTORY / "ready").touch()
         stream, source = listener.accept()
-        with stream, (DIRECTORY / "stream.bmp").open("xb", buffering=0) as output:
+        with (stream, (DIRECTORY / "stream.bmp").open("xb", buffering=0) as output,
+              (DIRECTORY / "timing.tsv").open("xb", buffering=0) as timing):
             if source[0] != sys.argv[1]:
                 raise RuntimeError("Unexpected BMP exporter")
-            reason, size = capture(stream, output, sys.argv[2:] == ["interrupt-dump"])
+            reason, size = capture(stream, output, timing, sys.argv[2:] == ["interrupt-dump"])
     marker = DIRECTORY / "closed.tmp"
     marker.write_text(json.dumps({"reason": reason, "bytes": size}) + "\n")
     marker.rename(DIRECTORY / "closed.json")

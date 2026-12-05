@@ -146,10 +146,16 @@ def capture(destination, *, gap=False):
     run_id = uuid.uuid4().hex
     if gap:
         return gap_capture(destination, image, sender, run_id)
+    return healthy_capture(destination, sender, run_id)
+
+
+def healthy_capture(destination, sender, run_id, *, pace_seconds=0):
     raw_inputs, boundaries, frontiers = {}, {}, {"baseline": 0}
     start = 0
     for phase, change in PHASES.items():
         if change:
+            if pace_seconds:
+                time.sleep(pace_seconds)
             frontiers[phase] = announce_with_frontier(run_id, start, phase)
         start = boundaries[phase] = wait_boundary(run_id, phase, start, frontiers[phase])
         for peer, snapshot in lab.checkpoint(phase, ADVERTISERS[phase]).items():
