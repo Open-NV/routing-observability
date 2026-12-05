@@ -74,9 +74,12 @@ confirmed cursor. [Architecture review](../design-review.md)
   [Kubernetes Leases](https://kubernetes.io/docs/concepts/architecture/leases/) · [Client-go fencing caveat](https://pkg.go.dev/k8s.io/client-go/tools/leaderelection#pkg-overview) · [BMP lifecycle](https://www.rfc-editor.org/rfc/rfc7854.html#section-3.3)
 - **Network resources.** The [Service and EgressIP examples](../examples/production/networking.yaml)
   use documentation-only addresses and placeholder labels. Replace those
-  with site-approved values, validate in the intended cluster, and apply only
-  once the corresponding workloads and network paths are ready. Egress
-  traffic and advertised ingress addresses are separate contracts.
+  with site-approved values. The base BMP Service is cluster-internal. A
+  site overlay can expose a private TCP listener using the platform's
+  internal load balancer configuration and explicit exporter source
+  restrictions. Verify an authorized router can connect and a source
+  outside the allowlist cannot. Egress traffic and advertised ingress
+  addresses are separate contracts.
 
 A production read-only OSPF agent polls an existing router's management
 service. A raw OSPF adjacency is a separate protocol deployment with its

@@ -1,5 +1,5 @@
 # Reference only. The approved AppProject and rendered workloads must exist
-# before this Application can reconcile. Enable sync policy through platform
+# before this Application can reconcile. Replace the zero SHA with an approved commit. Enable sync policy through platform
 # change control after evaluating authorization, health and rollback.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -10,7 +10,7 @@ spec:
   project: opennv-observe
   source:
     repoURL: https://git.example.net/network/observability-config.git
-    targetRevision: production
+    targetRevision: '0000000000000000000000000000000000000000'
     path: sites/lab-west/routing-observability/rendered
   destination:
     server: https://kubernetes.default.svc

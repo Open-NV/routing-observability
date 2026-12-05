@@ -79,8 +79,9 @@ Argo CD can reconcile the Kubernetes layer from reviewed Git changes.
 Production router changes still follow the network owner's authorization
 and change process. Configure the controller to use the approved repo and
 paths, resource scope and sync policy. The [reference Argo CD application](examples/production/gitops-application.yaml)
-starts with manual sync. Substitute the approved repository and AppProject
-after its rendered workloads exist. Cluster-scoped EgressIP is owned by the
+starts with manual sync. Substitute the approved repository, AppProject and
+full reviewed commit SHA after its rendered workloads exist. Promote by
+reviewing and updating the pinned SHA for the destination environment. Cluster-scoped EgressIP is owned by the
 platform administrator through its own deployment path. [Argo CD sync policy](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/)
 
 ## Generate and apply manually

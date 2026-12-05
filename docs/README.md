@@ -34,7 +34,7 @@ require implementation and qualification.
 | OSPF snapshots and area history | [Lab polling](../prototype/ospf_lab.py), [OSPF view](../prototype/ospf.py) |
 | Lab orchestration | [Compose](../compose.prototype.yml), [worker](../prototype/worker.py), [containerlab topology](../lab/topology.clab.yml) |
 | Database adapters and artifacts | [PostgreSQL and ClickHouse](../prototype/store.py), [timed evidence](../prototype/evidence.py), [BMP artifact contract](../specs/003-passive-bmp-replay/contracts/artifact.md) |
-| Architecture and tests | [Design review](design-review.md), [prototype specification](../specs/004-observability-prototype/spec.md), [test suite](../tests/) |
+| Architecture and tests | [Design review](design-review.md), [prototype specification](../specs/004-observability-prototype/spec.md), [deployment documentation spec](../specs/005-deployment-documentation/spec.md), [test suite](../tests/) |
 
 BGP records preserve the observer, peer, VRF, family, table stage, generation
 and per-peer offset. OSPF snapshots preserve the observer and area. The

@@ -1,5 +1,6 @@
 FROM python:3.11-alpine@sha256:7fbad8e4652eae0186429a6f26cf5b23e27e8c6fd7ac4d0cfd7a6988cdeea1e1
 WORKDIR /opt/app
+COPY LICENSE /opt/app/LICENSE
 COPY routing_replay routing_replay
 COPY prototype prototype
 COPY docs/examples/standalone/server.py standaloneserver.py

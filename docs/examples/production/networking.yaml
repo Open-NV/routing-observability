@@ -1,13 +1,14 @@
 # Production design examples. Set the deploy labels and site-approved listener
 # and egress addresses after the corresponding collector images are qualified.
+# The portable BMP Service is internal. External access requires an approved
+# overlay selecting a private TCP listener and restricting exporter sources.
 apiVersion: v1
 kind: Service
 metadata:
   name: bmp-receivers
   namespace: opennv-observe
 spec:
-  type: LoadBalancer
-  externalTrafficPolicy: Local
+  type: ClusterIP
   selector:
     app.kubernetes.io/name: bmp-receiver
   ports:
