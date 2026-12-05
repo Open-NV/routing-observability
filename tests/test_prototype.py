@@ -131,6 +131,14 @@ class PrototypeHistoryTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "IPv4"):
                 investigate(self.run, invalid)
 
+    def test_prefix_lookup_rejects_invalid_or_out_of_window_cutoffs(self):
+        from prototype.server import number
+        for value in ("typo", "-5", ""):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "Invalid sequence"):
+                number({"sequence": [value]}, "sequence")
+        with self.assertRaisesRegex(ValueError, "Unknown event sequence"):
+            investigate(self.run, "203.0.113.0/24", sequence=len(self.run["events_ms"]))
+
     def test_ingestion_timing_preserves_frame_order_and_missing_evidence_fails(self):
         journal = [(10, {}), (15, {}), (25, {})]
         self.assertEqual(received_times(journal, b"16 2000000\n25 1000000\n", 25), [2, 2, 2])

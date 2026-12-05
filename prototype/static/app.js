@@ -62,6 +62,7 @@ const prefixExplorer = createPrefixExplorer({
   element,
   capture: () => selected,
   sequence: () => current,
+  selectSequence: (sequence) => showReplay({ sequence }, false),
 });
 
 function scopedQuery(params) {
@@ -342,7 +343,7 @@ async function loadEvents() {
   byId("next").disabled = (page + 1) * 200 >= data.total;
 }
 
-async function showReplay(query) {
+async function showReplay(query, updatePrefix = true) {
   replaySelection = query;
   const revision = change;
   const request = ++requestNumber;
@@ -415,6 +416,7 @@ async function showReplay(query) {
   }
   for (const row of byId("events").children)
     row.classList.toggle("selected", Number(row.dataset.sequence) === current);
+  if (updatePrefix) await prefixExplorer.follow(current);
 }
 
 async function watchJob(job) {

@@ -58,8 +58,8 @@ Select a BGP capture and a replay checkpoint. Search for an exact IPv4 CIDR
 or enter an IPv4 address to show all recorded covering routes, most specific
 first. Prefix links in **Routing events** and **Replayed routes** open the
 investigation at the linked event or replay cutoff. The URL preserves the
-capture, prefix and sequence. Prefix results include every peer view at the
-chosen capture cutoff.
+capture, prefix and sequence. The investigation and replay share that cutoff.
+Prefix results include every peer view at the chosen capture cutoff.
 
 The results show the origin ASN from the recorded AS sequence, the observer
 that directly received each path, and the peer IP, remote ASN, next hop and

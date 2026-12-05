@@ -1,6 +1,12 @@
 "use strict";
 
-function createPrefixExplorer({ api, element, capture, sequence }) {
+function createPrefixExplorer({
+  api,
+  element,
+  capture,
+  sequence,
+  selectSequence,
+}) {
   const node = (id) => document.getElementById(id);
   const asn = (value) => (value == null ? "Unknown" : "AS" + value);
   const peer = (row) =>
@@ -15,6 +21,7 @@ function createPrefixExplorer({ api, element, capture, sequence }) {
   const datetime = (ms) =>
     new Date(ms).toISOString().replace("T", " ").replace("Z", " UTC");
   let request = 0;
+  let active = null;
 
   function status(text) {
     node("prefixStatus").textContent = text;
@@ -23,6 +30,7 @@ function createPrefixExplorer({ api, element, capture, sequence }) {
 
   function reset() {
     ++request;
+    active = null;
     node("prefixResults").hidden = true;
     status("");
   }
@@ -173,14 +181,16 @@ function createPrefixExplorer({ api, element, capture, sequence }) {
     node("prefixResults").hidden = true;
     status("Searching the selected capture…");
     const query = new URLSearchParams({ q: target });
-    if (index != null && Number(index) >= 0) query.set("sequence", index);
+    if (index != null) query.set("sequence", index);
     try {
       const result = await api("/api/runs/" + key + "/prefix?" + query);
       if (request !== token || capture() !== key) return;
+      active = { target: result.target, sequence: result.sequence };
       status("");
       render(result);
       history.replaceState(null, "", address(result.target, result.sequence));
       if (focus) node("prefixTitle").focus();
+      if (sequence() !== result.sequence) await selectSequence(result.sequence);
     } catch (error) {
       if (request === token) status(error.message);
     }
@@ -188,7 +198,8 @@ function createPrefixExplorer({ api, element, capture, sequence }) {
 
   node("prefixForm").addEventListener("submit", (event) => {
     event.preventDefault();
-    search(node("prefixInput").value, sequence());
+    const cutoff = active?.sequence ?? sequence();
+    search(node("prefixInput").value, cutoff >= 0 ? cutoff : null);
   });
   node("closePrefix").addEventListener("click", () => {
     reset();
@@ -200,6 +211,12 @@ function createPrefixExplorer({ api, element, capture, sequence }) {
     cell,
     reset,
     clearLink,
+    follow(index) {
+      if (!active || active.sequence === index) return;
+      const target = active.target;
+      active = { target, sequence: index };
+      return search(target, index);
+    },
     show(visible) {
       if (!visible) reset();
       node("prefixExplorer").hidden = !visible;
