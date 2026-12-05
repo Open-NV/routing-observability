@@ -6,3 +6,7 @@
 !routing_replay/
 !routing_replay/**
 **/__pycache__
+!docs/
+!docs/examples/
+!docs/examples/standalone/
+!docs/examples/standalone/**

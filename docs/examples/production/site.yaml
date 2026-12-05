@@ -1,0 +1,34 @@
+# Reference desired state. This is a documentation schema for the proposed
+# production config renderer. The lab deployment endpoint uses typed job JSON.
+schemaVersion: 1
+site: lab-west
+tenant: demo
+domain: routing-lab
+bmp:
+  listener:
+    address: 198.51.100.20
+    port: 11019
+  exporters:
+    - id: lab-west-r1-bmp
+      routerId: 192.0.2.10
+      sourceAddress: 192.0.2.10
+      localAs: 64512
+      vrf: default
+      family: ipv4-unicast
+      table: pre-policy-adj-rib-in
+      peers:
+        - address: 192.0.2.11
+          remoteAs: 64513
+ospf:
+  pollers:
+    - id: lab-west-r1-ospf
+      routerId: 192.0.2.10
+      managementAddress: 192.0.2.10
+      managementAdapter: site-qualified-read-only
+      credentialRef: lab-west-r1-ospf-reader
+      vrf: default
+      instance: 0
+      areas: ["0.0.0.0", "0.0.0.1"]
+      lsaTypes: [router]
+      cadenceSeconds: 30
+      timeoutSeconds: 5

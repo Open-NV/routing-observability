@@ -550,7 +550,11 @@ byId("next").addEventListener("click", () => {
 (async () => {
   const health = await api("/api/health");
   byId("backend").textContent =
-    health.backend === "postgres" ? "PostgreSQL" : "ClickHouse";
+    {
+      postgres: "PostgreSQL",
+      clickhouse: "ClickHouse",
+      "replay-files": "Replay files",
+    }[health.backend] || "Local history";
   byId("fixtures").textContent =
     health.fixture_tests === "not-run"
       ? "Fixture tests · not run here"
@@ -560,6 +564,10 @@ byId("next").addEventListener("click", () => {
   if (link.has("prefix") && linkedCapture) {
     byId("protocol").value = "frr-bmp-ipv4";
     syncProtocolAddress();
+  }
+  if (health.deploy_enabled === false) {
+    byId("openDeploy").hidden = true;
+    byId("emptyDeploy").hidden = true;
   }
   await listRuns(linkedCapture);
   if (link.has("prefix") && !ospfView()) {

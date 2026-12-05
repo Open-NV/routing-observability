@@ -21,6 +21,7 @@ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-
   python -m unittest discover -s tests -v
 ```
 
+- Read the [deployment and operations guide](docs/README.md) for the single-container lab, optional containerlab and production reference.
 - Start the [Route Observatory prototype](prototype/README.md) with PostgreSQL or ClickHouse and deploy a disposable BGP capture from the browser.
 - Review the [first specification](specs/001-observation-foundation/spec.md) for examples and acceptance criteria.
 - Run the [optional containerlab BGP churn lab](lab/README.md) to observe actual eBGP route announcements and withdrawals.
