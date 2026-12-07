@@ -3,11 +3,12 @@
 This control branch implements the approved project constitution's specification and three-agent merge gates. It runs independently of candidate branches and executes no candidate code. The GitHub App can write checks and read the routing-observability repository. Its private key is an environment secret restricted to this protected branch. Only the trusted coordinator may change that environment or merge control changes. Keep its intake machine and Codex session store isolated from untrusted checkouts and execution. Repository administrators are part of the trust boundary.
 
 The publisher recognizes Specs 001 (offline replay), 002 (isolated churn
-lab), 003 (passive BMP capture and replay) and 005 (deployment documentation).
+lab), 003 (passive BMP capture and replay), 004 (observability prototype)
+and 005 (deployment documentation).
 Each has a pinned Git blob and shares the pinned constitution. Spec 003
 also pins Specs 001 and 002 at the approved revision and candidate head.
-Spec 005 pins all four upstream specs, including the Spec 004 prototype
-contract. Every publication requires the human decision for the selected
+Spec 004 pins Specs 001 through 003. Spec 005 pins Specs 001 through 004.
+Every publication requires the human decision for the selected
 spec. A dependency needs its own registration and owner decision before
 the publisher can process it as a target. A new or amended specification
 requires a reviewed change to its normative file manifest. The control

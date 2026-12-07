@@ -95,6 +95,29 @@ class PublisherTests(unittest.TestCase):
                     trees["base"][path] = changed
                     self.assertFalse(matches_manifest("003", trees, "review", "candidate"))
 
+    def test_spec_four_needs_its_own_approval_and_receipts(self):
+        self.batch["spec_number"] = "004"
+        self.review["body"] = "I approve Spec 003 and the project constitution at head."
+        with self.assertRaisesRegex(ValueError, "normative"):
+            self.result()
+        for item in self.batch["reviews"]:
+            item["receipt"]["spec_blob"] = SPECIFICATIONS["004"][1]
+            item["digest"] = digest(item["receipt"])
+        self.assertEqual("failure", self.result()[0]["conclusion"])
+        self.review["body"] = "I approve Spec 004 and the project constitution at head."
+        self.assertEqual(["success"] * 4, [result["conclusion"] for result in self.result()])
+
+    def test_spec_four_binds_the_first_three_contracts(self):
+        manifest = {path: ("100644", blob) for path, blob in SPECIFICATIONS.values()}
+        manifest[".specify/memory/constitution.md"] = ("100644", CONSTITUTION_BLOB)
+        for ref in ("review", "candidate"):
+            for number in ("001", "002", "003"):
+                with self.subTest(ref=ref, dependency=number):
+                    trees = {name: dict(manifest) for name in ("review", "candidate")}
+                    self.assertTrue(matches_manifest("004", trees, "review", "candidate"))
+                    trees[ref].pop(SPECIFICATIONS[number][0])
+                    self.assertFalse(matches_manifest("004", trees, "review", "candidate"))
+
     def test_spec_five_requires_its_own_approval_and_receipts(self):
         self.batch["spec_number"] = "005"
         self.review["body"] = "I approve Spec 004 and the project constitution at head."
