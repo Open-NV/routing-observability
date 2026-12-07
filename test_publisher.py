@@ -95,6 +95,45 @@ class PublisherTests(unittest.TestCase):
                     trees["base"][path] = changed
                     self.assertFalse(matches_manifest("003", trees, "review", "candidate"))
 
+    def test_spec_five_requires_its_own_approval_and_receipts(self):
+        self.batch["spec_number"] = "005"
+        self.review["body"] = "I approve Spec 004 and the project constitution at head."
+        with self.assertRaisesRegex(ValueError, "normative"):
+            self.result()
+        for item in self.batch["reviews"]:
+            item["receipt"]["spec_blob"] = SPECIFICATIONS["005"][1]
+            item["digest"] = digest(item["receipt"])
+        self.assertEqual("failure", self.result()[0]["conclusion"])
+        self.review["body"] = "I approve Spec 005 and the project constitution at head."
+        self.assertEqual(["success"] * 4, [result["conclusion"] for result in self.result()])
+
+    def test_spec_five_binds_all_upstream_contracts(self):
+        upstream = [
+            SPECIFICATIONS["001"],
+            SPECIFICATIONS["002"],
+            SPECIFICATIONS["003"],
+            ("specs/004-observability-prototype/spec.md", "8136d254e940d19784af711308343dee568f1ca9"),
+        ]
+        manifest = {path: ("100644", blob) for path, blob in (*upstream, SPECIFICATIONS["005"])}
+        manifest[".specify/memory/constitution.md"] = ("100644", CONSTITUTION_BLOB)
+        trees = {ref: dict(manifest) for ref in ("review", "candidate")}
+        self.assertTrue(matches_manifest("005", trees, "review", "candidate"))
+        for path, blob in upstream:
+            for ref in trees:
+                for invalid in (None, ("100644", "different"), ("120000", blob)):
+                    with self.subTest(path=path, ref=ref, invalid=invalid):
+                        trees[ref].pop(path)
+                        if invalid:
+                            trees[ref][path] = invalid
+                        self.assertFalse(matches_manifest("005", trees, "review", "candidate"))
+                        trees[ref][path] = ("100644", blob)
+
+    def test_spec_five_cannot_publish_to_the_stacked_base(self):
+        self.batch["spec_number"] = "005"
+        self.pr["base"]["ref"] = "004-observability-prototype"
+        with self.assertRaisesRegex(ValueError, "Wrong PR target"):
+            self.result()
+
     def test_other_normative_changes_block_spec_approval(self):
         selected, _ = SPECIFICATIONS["002"]
         path, blob = SPECIFICATIONS["001"]
