@@ -68,7 +68,9 @@ capabilities, runs as an unprivileged user, and checks that the connection
 comes from the observer's lab address. The exporter sends pre-policy IPv4
 unicast monitoring from the observer. Each churn step records the receiver byte position before issuing the change,
 waits for the expected next BMP route operation, then saves the observer's received-routes JSON for
-both peers. An unverified boundary fails capture or offline verification.
+both peers. If the BMP boundary times out, capture exits unsuccessfully and
+writes a `report.json` naming the unverified checkpoint and the missing peer
+End-of-RIB or route operation.
 
 The capture directory contains the original BMP bytes and FRR JSON,
 `manifest.json`, a Spec 001 bundle, one request per checkpoint and
