@@ -101,7 +101,7 @@ async function listRuns(preferred) {
     : "＋ Deploy BGP agent";
   if (byId("openDeploy").hidden) {
     byId("emptyText").textContent =
-      "Load a saved recording for the selected protocol to view its routing history.";
+      "Mount a verified recording for this protocol at /captures and restart the dashboard.";
   } else {
     byId("emptyText").textContent = isOSPF
       ? "Deploy the two-area lab to capture FRR Router-LSA snapshots."
@@ -554,9 +554,14 @@ byId("next").addEventListener("click", () => {
 
 (async () => {
   const health = await api("/api/health");
-  const replayOnly = health.deploy_enabled === false;
-  byId("openDeploy").hidden = replayOnly;
-  byId("emptyDeploy").hidden = replayOnly;
+  const deployEnabled = health.deploy_enabled === true;
+  byId("openDeploy").hidden = !deployEnabled;
+  byId("emptyDeploy").hidden = !deployEnabled;
+  byId("fixtureStatus").textContent =
+    health.fixture_tests === "not-run"
+      ? "Fixture tests run separately in GitHub CI. This dashboard has no local test result."
+      : "Fixture test status is unavailable.";
+  byId("verificationDetails").hidden = false;
   const link = new URLSearchParams(location.search);
   const linkedCapture = link.get("capture");
   if (link.has("prefix") && linkedCapture) {

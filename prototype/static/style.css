@@ -105,6 +105,18 @@ main {
   background: var(--panel);
   overflow: hidden;
 }
+.verification-details {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 18px;
+}
+.verification-details summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.verification-details p {
+  margin: 6px 0 0;
+}
 .empty {
   padding: 32px;
   text-align: center;
