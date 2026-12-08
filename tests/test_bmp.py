@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from lab.bmp_lab import wait_boundary
 from routing_replay.bmp import LOCAL_PEER, PEERS, PHASES, PREFIX, check_peer_up, decode, next_boundary
 from routing_replay.bmp_artifact import ADVERTISERS, GAP_ADVERTISERS, json_bytes, seal, snapshot_name, verify
 from routing_replay.format import EvidenceError
@@ -87,6 +88,38 @@ class BMPTests(unittest.TestCase):
                                         self.frontiers["restored"]))
         with self.assertRaisesRegex(EvidenceError, "Truncated BMP frame"):
             decode(raw, RUN)
+
+    def test_boundary_timeout_records_missing_end_of_rib(self):
+        _, _, baseline = PEERS["a"]
+        partial = route("a", "up") + route("a", "upsert", baseline) + route("a", "eor")
+        destination = self.root / "partial"
+        with patch("lab.bmp_lab.capture_bytes", return_value=partial), \
+                patch("lab.bmp_lab.time.monotonic", side_effect=[0, 0, 46]), \
+                patch("lab.bmp_lab.time.sleep"):
+            with self.assertRaisesRegex(RuntimeError, "recovered: missing peer B End-of-RIB"):
+                wait_boundary(destination, RUN, "baseline", 0, 0, checkpoint="recovered")
+        report = json.loads((destination / "report.json").read_text())
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["checkpoints"]["recovered"], {
+            "status": "unverified", "missing_evidence": [{"peer": "b", "expected": "End-of-RIB"}],
+        })
+        self.assertFalse((destination / "manifest.json").exists())
+
+    def test_boundary_timeout_records_missing_route_operation(self):
+        baseline = self.boundaries["baseline"]
+        raw = self.files["stream.bmp"][:baseline]
+        destination = self.root / "incomplete"
+        with patch("lab.bmp_lab.capture_bytes", return_value=raw), \
+                patch("lab.bmp_lab.time.monotonic", side_effect=[0, 0, 46]), \
+                patch("lab.bmp_lab.time.sleep"):
+            with self.assertRaisesRegex(RuntimeError, "a-announces: missing peer A upsert"):
+                wait_boundary(destination, RUN, "a-announces", baseline, baseline)
+        report = json.loads((destination / "report.json").read_text())
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["checkpoints"]["a-announces"], {
+            "status": "unverified",
+            "missing_evidence": [{"peer": "a", "expected": "upsert", "prefix": PREFIX}],
+        })
 
     def test_integrity_fails_after_raw_byte_change(self):
         directory = self.root / "artifact"
