@@ -43,12 +43,10 @@ p {
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
-  justify-content: space-between;
   padding: 0 max(24px, calc((100vw - 1320px) / 2));
   font-size: 14px;
 }
 .brand,
-.environment,
 .legend,
 .toolbar-end,
 .coverage,
@@ -73,11 +71,6 @@ p {
   color: var(--green);
   font-weight: 750;
 }
-.environment {
-  color: var(--muted);
-  gap: 18px;
-}
-.environment i,
 .ann-dot,
 .wd-dot {
   display: inline-block;
@@ -111,6 +104,18 @@ main {
   border-radius: 12px;
   background: var(--panel);
   overflow: hidden;
+}
+.verification-details {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 18px;
+}
+.verification-details summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.verification-details p {
+  margin: 6px 0 0;
 }
 .empty {
   padding: 32px;
@@ -372,12 +377,6 @@ dialog .primary {
   }
   main {
     padding: 0 12px 20px;
-  }
-  .environment {
-    gap: 5px;
-  }
-  .environment span:last-child {
-    display: none;
   }
   .page-title {
     margin-top: 22px;

@@ -1,0 +1,34 @@
+# Production design examples. Set the deploy labels and site-approved listener
+# and egress addresses after the corresponding collector images are qualified.
+# The portable BMP Service is internal. External access requires an approved
+# overlay selecting a private TCP listener and restricting exporter sources.
+apiVersion: v1
+kind: Service
+metadata:
+  name: bmp-receivers
+  namespace: opennv-observe
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: bmp-receiver
+  ports:
+    - name: bmp
+      protocol: TCP
+      port: 11019
+      targetPort: 11019
+---
+# OpenShift OVN-Kubernetes only. An administrator must provision the address,
+# label eligible nodes and label the intended namespace before assignment.
+apiVersion: k8s.ovn.org/v1
+kind: EgressIP
+metadata:
+  name: opennv-ospf-pollers
+spec:
+  egressIPs:
+    - 192.0.2.40
+  namespaceSelector:
+    matchLabels:
+      opennv.example/management-egress: enabled
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ospf-poller

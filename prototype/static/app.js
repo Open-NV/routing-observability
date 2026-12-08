@@ -99,9 +99,14 @@ async function listRuns(preferred) {
   byId("openDeploy").textContent = isOSPF
     ? "＋ Deploy OSPF lab"
     : "＋ Deploy BGP agent";
-  byId("emptyText").textContent = isOSPF
-    ? "Deploy the two-area lab to capture FRR Router-LSA snapshots."
-    : "Deploy an agent to capture announcements and withdrawals from the two FRR peers.";
+  if (byId("openDeploy").hidden) {
+    byId("emptyText").textContent =
+      "Mount a verified recording for this protocol at /captures and restart the dashboard.";
+  } else {
+    byId("emptyText").textContent = isOSPF
+      ? "Deploy the two-area lab to capture FRR Router-LSA snapshots."
+      : "Deploy an agent to capture announcements and withdrawals from the two FRR peers.";
+  }
   byId("empty").hidden = runs.length > 0;
   byId("workspace").hidden = runs.length === 0;
   byId("runs").replaceChildren(
@@ -549,12 +554,14 @@ byId("next").addEventListener("click", () => {
 
 (async () => {
   const health = await api("/api/health");
-  byId("backend").textContent =
-    health.backend === "postgres" ? "PostgreSQL" : "ClickHouse";
-  byId("fixtures").textContent =
+  const deployEnabled = health.deploy_enabled === true;
+  byId("openDeploy").hidden = !deployEnabled;
+  byId("emptyDeploy").hidden = !deployEnabled;
+  byId("fixtureStatus").textContent =
     health.fixture_tests === "not-run"
-      ? "Fixture tests · not run here"
-      : "Fixture test status unavailable";
+      ? "Fixture tests run separately in GitHub CI. This dashboard has no local test result."
+      : "Fixture test status is unavailable.";
+  byId("verificationDetails").hidden = false;
   const link = new URLSearchParams(location.search);
   const linkedCapture = link.get("capture");
   if (link.has("prefix") && linkedCapture) {

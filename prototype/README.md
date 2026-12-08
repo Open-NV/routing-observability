@@ -124,7 +124,8 @@ compares metadata, history, FRR comparison and replay through both HTTP APIs.
 python3 -m prototype.check_profiles RUN_ID
 ```
 
-The command accepts either a BGP or OSPF capture and runs the corresponding verification. A mismatch returns a failing exit status. The dashboard reports the selected
-run's FRR comparison separately from fixture-test status. Run the offline
+The command accepts either a BGP or OSPF capture and runs the corresponding verification. A mismatch returns a failing exit status. The dashboard shows the selected run's FRR
+comparison beside the capture selector. **Verification details** shows the
+fixture-test status separately. Run the offline
 fixture suite from the repository root with
 `python3 -m unittest discover -s tests -q`.
