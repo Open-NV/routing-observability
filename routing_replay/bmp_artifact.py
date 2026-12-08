@@ -270,7 +270,7 @@ def seal(directory, raw_inputs, run_id, boundaries, sender, frontiers, *, gap=Fa
     return passed
 
 
-def verify(directory, output_directory):
+def verify(directory, output_directory=None):
     manifest = parse(read_bytes(directory / "manifest.json"))
     fields(manifest, ("version", "run", "sender", "connection", "versions", "boundaries", "pre_action", "inputs", "outputs"))
     version, count = manifest["version"], manifest["connection"]
@@ -289,7 +289,8 @@ def verify(directory, output_directory):
     require(hashes(outputs) == manifest["outputs"], "Regenerated evidence differs from manifest")
     saved_outputs = {name: read_bytes(directory / name) for name in outputs}
     require(hashes(saved_outputs) == manifest["outputs"], "Stored output SHA-256 mismatch")
-    publish(output_directory, outputs)
+    if output_directory is not None:
+        publish(output_directory, outputs)
     return passed
 
 
