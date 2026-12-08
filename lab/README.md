@@ -49,3 +49,59 @@ docker compose -f lab/compose.yaml exec -T engine docker exec clab-churn-obs vty
 ```
 
 The [topology](topology.clab.yml) and [configuration files](configs/) define the lab. The [containerlab Linux node documentation](https://containerlab.dev/manual/kinds/linux/) and [FRR BGP manual](https://docs.frrouting.org/en/latest/bgp.html) describe the upstream tools.
+
+## Passive BMP prototype
+
+From the repository root, run the prototype against a fresh lab. Each capture
+and offline replay takes a new directory. Use the Docker and Python
+prerequisites above.
+
+```sh
+python3 -m lab.bmp_lab ./bmp-run
+python3 lab/run.py down
+python3 -m routing_replay.bmp_artifact ./bmp-run ./bmp-replayed
+python3 -m routing_replay ./bmp-replayed/bundle.json ./bmp-replayed/request-both-advertise.json
+```
+
+The receiver uses the isolated lab management network. It drops all
+capabilities, runs as an unprivileged user, and checks that the connection
+comes from the observer's lab address. The exporter sends pre-policy IPv4
+unicast monitoring from the observer. Each churn step records the receiver byte position before issuing the change,
+waits for the expected next BMP route operation, then saves the observer's received-routes JSON for
+both peers. If the BMP boundary times out, capture exits unsuccessfully and
+writes a `report.json` naming the unverified checkpoint and the missing peer
+End-of-RIB or route operation.
+
+The capture directory contains the original BMP bytes and FRR JSON,
+`manifest.json`, a Spec 001 bundle, one request per checkpoint and
+`report.json`. The report compares every peer's prefixes, next hops and ordered
+AS paths and shows coverage and state digests. Offline verification
+reproduces the derived files. If capture is interrupted, use `down` and start
+a fresh run. The default scenario qualifies one healthy BMP connection.
+
+### BMP disconnect and resynchronization
+
+Use the same entry point with `--gap` to run the real FRR acceptance scenario.
+
+```sh
+python3 -m lab.bmp_lab --gap /tmp/bmp-gap
+python3 lab/run.py down
+python3 -m routing_replay.bmp_artifact /tmp/bmp-gap /tmp/bmp-gap-replayed
+python3 -m routing_replay /tmp/bmp-gap-replayed/bundle.json /tmp/bmp-gap-replayed/request-during-gap.json
+python3 -m routing_replay /tmp/bmp-gap-replayed/bundle.json /tmp/bmp-gap-replayed/request-recovered.json
+```
+
+The runner closes the receiver's BMP connection while both BGP peers are
+established. It withdraws the churn prefix at A and enables it at B while the
+exporter target is disabled. The next receiver closes TCP after the first
+complete Route Monitoring frame. A third connection stays up through both
+peers' End-of-RIB markers. This gives reproducible outage, partial-dump,
+first-peer recovery and full recovery cutoffs.
+
+The report includes FRR's BGP connection counters and independent
+received-route comparisons. During the outage and partial dump, the old paths
+remain stale, so the report can show differences from the live FRR table even
+when the gap test qualifies. A peer becomes complete only at its own End-of-RIB.
+At full recovery both peers must match FRR, and the original outage cutoff
+remains queryable as incomplete. Use `python3 lab/run.py down` after a failed or
+interrupted run to clean up the disposable lab.
