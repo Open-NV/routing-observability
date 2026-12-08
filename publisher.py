@@ -20,6 +20,18 @@ SPECIFICATIONS = {
     "001": (SPEC_PATH, SPEC_BLOB),
     "002": ("specs/002-containerlab-churn/spec.md", "cbfdca04886c8510ba0877d69a59e6d44982fc65"),
     "003": ("specs/003-passive-bmp-replay/spec.md", "776d4f0c4bcb5e42fa87342acb188473ecc63700"),
+    "004": ("specs/004-observability-prototype/spec.md", "8136d254e940d19784af711308343dee568f1ca9"),
+    "005": ("specs/005-deployment-documentation/spec.md", "d4056d957cf5652d74bb4c6d94680924e6306cac"),
+}
+SPECIFICATION_DEPENDENCIES = {
+    "003": (SPECIFICATIONS["001"], SPECIFICATIONS["002"]),
+    "004": (SPECIFICATIONS["001"], SPECIFICATIONS["002"], SPECIFICATIONS["003"]),
+    "005": (
+        SPECIFICATIONS["001"],
+        SPECIFICATIONS["002"],
+        SPECIFICATIONS["003"],
+        SPECIFICATIONS["004"],
+    ),
 }
 ROLES = ("open-source-hygiene", "security", "technical")
 
@@ -139,8 +151,7 @@ def normative_entries(tree):
 
 def matches_manifest(number, trees, revision, head):
     entries = [SPECIFICATIONS[number], (".specify/memory/constitution.md", CONSTITUTION_BLOB)]
-    if number == "003":
-        entries.extend([SPECIFICATIONS["001"], SPECIFICATIONS["002"]])
+    entries.extend(SPECIFICATION_DEPENDENCIES.get(number, ()))
     return all(trees[ref].get(path) == ("100644", blob)
                for ref in (revision, head) for path, blob in entries)
 
