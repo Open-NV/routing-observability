@@ -8,8 +8,8 @@ import time
 import uuid
 
 from lab import run as lab
-from routing_replay.bmp import PHASES, decode, next_boundary
-from routing_replay.bmp_artifact import ADVERTISERS, GAP_ADVERTISERS, seal, snapshot_name
+from routing_replay.bmp import PEERS, PHASES, PREFIX, decode, next_boundary
+from routing_replay.bmp_artifact import ADVERTISERS, GAP_ADVERTISERS, json_bytes, publish, seal, snapshot_name
 
 PYTHON = "python:3.11-alpine@sha256:7fbad8e4652eae0186429a6f26cf5b23e27e8c6fd7ac4d0cfd7a6988cdeea1e1"
 DOCKER = lab.ENGINE + ["docker"]
@@ -53,7 +53,8 @@ def capture_bytes():
     return result.stdout
 
 
-def wait_boundary(run_id, phase, start, pre_action):
+def wait_boundary(destination, run_id, phase, start, pre_action, *, checkpoint=None):
+    journal = []
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         _, journal = decode(capture_bytes(), run_id, allow_partial=True)
@@ -61,7 +62,20 @@ def wait_boundary(run_id, phase, start, pre_action):
         if boundary is not None:
             return boundary
         time.sleep(0.15)
-    raise RuntimeError(f"No verified BMP boundary for {phase}")
+    if phase == "baseline":
+        completed = {event["partition"] for end, event in journal
+                     if end > start and event["op"] == "sync_end"}
+        missing = [{"peer": peer, "expected": "End-of-RIB"} for peer in PEERS if peer not in completed]
+    else:
+        peer, operation = PHASES[phase]
+        missing = [{"peer": peer, "expected": operation, "prefix": PREFIX}]
+    checkpoint = checkpoint or phase
+    report = {"passed": False, "run": run_id,
+              "checkpoints": {checkpoint: {"status": "unverified", "missing_evidence": missing}}}
+    publish(destination, {"report.json": json_bytes(report)})
+    detail = ", ".join(f"peer {item['peer'].upper()} {item['expected']}" +
+                       (f" for {item['prefix']}" if "prefix" in item else "") for item in missing)
+    raise RuntimeError(f"Unverified BMP checkpoint {checkpoint}: missing {detail}")
 
 
 def configure_exporter():
@@ -104,9 +118,9 @@ def gap_capture(destination, image, sender, run_id):
         for peer, value in lab.checkpoint(phase, GAP_ADVERTISERS[phase], include_summary=True).items():
             raw[snapshot_name(phase, peer)] = value
 
-    baseline = wait_boundary(run_id, "baseline", 0, 0)
+    baseline = wait_boundary(destination, run_id, "baseline", 0, 0)
     pre_action = announce_with_frontier(run_id, baseline, "a-announces")
-    before_gap = wait_boundary(run_id, "a-announces", baseline, pre_action)
+    before_gap = wait_boundary(destination, run_id, "a-announces", baseline, pre_action, checkpoint="before-gap")
     snapshot("before-gap")
     lab.run(DOCKER + ["kill", "--signal", "USR1", RECEIVER])
     raw["closed-1.json"] = closed_marker()
@@ -126,7 +140,7 @@ def gap_capture(destination, image, sender, run_id):
 
     start_receiver(image, sender)
     configure_exporter()
-    recovered = wait_boundary(run_id, "baseline", 0, 0)
+    recovered = wait_boundary(destination, run_id, "baseline", 0, 0, checkpoint="recovered")
     snapshot("recovered")
     raw["stream-3.bmp"] = capture_bytes()
     return seal(destination, raw, run_id, {"before-gap": before_gap, "recovered": recovered},
@@ -157,7 +171,7 @@ def healthy_capture(destination, sender, run_id, *, pace_seconds=0):
             if pace_seconds:
                 time.sleep(pace_seconds)
             frontiers[phase] = announce_with_frontier(run_id, start, phase)
-        start = boundaries[phase] = wait_boundary(run_id, phase, start, frontiers[phase])
+        start = boundaries[phase] = wait_boundary(destination, run_id, phase, start, frontiers[phase])
         for peer, snapshot in lab.checkpoint(phase, ADVERTISERS[phase]).items():
             raw_inputs[snapshot_name(phase, peer)] = snapshot
     raw_inputs["stream.bmp"] = capture_bytes()
