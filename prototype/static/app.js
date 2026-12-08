@@ -99,9 +99,14 @@ async function listRuns(preferred) {
   byId("openDeploy").textContent = isOSPF
     ? "＋ Deploy OSPF lab"
     : "＋ Deploy BGP agent";
-  byId("emptyText").textContent = isOSPF
-    ? "Deploy the two-area lab to capture FRR Router-LSA snapshots."
-    : "Deploy an agent to capture announcements and withdrawals from the two FRR peers.";
+  if (byId("openDeploy").hidden) {
+    byId("emptyText").textContent =
+      "Load a saved recording for the selected protocol to view its routing history.";
+  } else {
+    byId("emptyText").textContent = isOSPF
+      ? "Deploy the two-area lab to capture FRR Router-LSA snapshots."
+      : "Deploy an agent to capture announcements and withdrawals from the two FRR peers.";
+  }
   byId("empty").hidden = runs.length > 0;
   byId("workspace").hidden = runs.length === 0;
   byId("runs").replaceChildren(
@@ -549,25 +554,14 @@ byId("next").addEventListener("click", () => {
 
 (async () => {
   const health = await api("/api/health");
-  byId("backend").textContent =
-    {
-      postgres: "PostgreSQL",
-      clickhouse: "ClickHouse",
-      "replay-files": "Replay files",
-    }[health.backend] || "Local history";
-  byId("fixtures").textContent =
-    health.fixture_tests === "not-run"
-      ? "Fixture tests · not run here"
-      : "Fixture test status unavailable";
+  const replayOnly = health.deploy_enabled === false;
+  byId("openDeploy").hidden = replayOnly;
+  byId("emptyDeploy").hidden = replayOnly;
   const link = new URLSearchParams(location.search);
   const linkedCapture = link.get("capture");
   if (link.has("prefix") && linkedCapture) {
     byId("protocol").value = "frr-bmp-ipv4";
     syncProtocolAddress();
-  }
-  if (health.deploy_enabled === false) {
-    byId("openDeploy").hidden = true;
-    byId("emptyDeploy").hidden = true;
   }
   await listRuns(linkedCapture);
   if (link.has("prefix") && !ospfView()) {

@@ -14,11 +14,6 @@
         <span class="mark" aria-hidden="true">⌁</span
         ><span>OpenNV <strong>Route Observatory</strong></span>
       </div>
-      <div class="environment">
-        <span id="backend">Connecting</span>
-        <span id="fixtures">Fixture tests</span
-        ><span><i></i> Containerlab</span>
-      </div>
     </header>
     <main>
       <div class="page-title">
@@ -36,18 +31,16 @@
               <option value="frr-ospfv2-lsdb">OSPF</option>
             </select>
           </label>
-          <button id="openDeploy" class="primary" type="button">
+          <button id="openDeploy" class="primary" type="button" hidden>
             ＋ Deploy BGP agent
           </button>
         </div>
       </div>
       <div id="notice" aria-live="polite" hidden></div>
-      <section id="empty" class="card empty">
+      <section id="empty" class="card empty" hidden>
         <h2>No captures yet</h2>
-        <p id="emptyText">
-          Deploy an agent to begin collecting lab observations.
-        </p>
-        <button id="emptyDeploy" type="button">Configure lab agent</button>
+        <p id="emptyText"></p>
+        <button id="emptyDeploy" type="button" hidden>Configure lab agent</button>
       </section>
       <div id="workspace" hidden>
         <div class="toolbar">
